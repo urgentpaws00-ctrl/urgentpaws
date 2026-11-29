@@ -705,19 +705,19 @@ def build_cta_slide_html() -> str:
   <div class="cta-slide">
     <div>
       <span class="badge">Live Feed • Updated Every 3 Hours</span>
-      <h2>Can You Foster for 2 to 4 Weeks?</h2>
+      <h2>How to Save One of These Dogs Today</h2>
       <div class="steps">
         <div class="step">
-          <strong>1. Even "Rescue Only" Dogs Can Be Fostered</strong>
-          <span>501(c)(3) rescues can only pull when a foster steps up first—and rescues typically cover vet care and supplies.</span>
+          <strong>1. Offer a 2–4 Week Foster Spot</strong>
+          <span>Even "Rescue Only" dogs can be pulled when a foster steps up first—rescues typically cover vet care and supplies.</span>
         </div>
         <div class="step">
           <strong>2. Tap "Foster / Pull Info" on Any Card</strong>
-          <span>Get the exact shelter rules, regional rescue partners, and a one-tap foster message on UrgentPaws.</span>
+          <span>Get regional rescue contacts, shelter links, and one-tap foster or pull messages at UrgentPaws.</span>
         </div>
         <div class="step">
-          <strong>3. Share to Your Story Before Time Runs Out</strong>
-          <span>One reshare puts these dogs in front of local California fosters before deadlines pass.</span>
+          <strong>3. Share to Your Story or Tag a Rescue</strong>
+          <span>Most dogs get saved because one reshare reached the right California foster before time ran out.</span>
         </div>
       </div>
     </div>
