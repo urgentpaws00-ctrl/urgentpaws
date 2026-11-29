@@ -145,6 +145,33 @@ LAAS_ALERT_BOARDS = [
 
 PROGRAMMATIC_SEO_LANDERS = [
     {
+        "slug": "emergency-dog-foster-california",
+        "name": "Emergency & Short-Term Dog Fosters in California (2-4 Weeks)",
+        "title": "Emergency Dog Foster California: Save an Urgent Shelter Dog (2-4 Weeks) | UrgentPaws",
+        "h1": "Emergency & Short-Term Dog Fosters Needed in California",
+        "meta_desc": "Offer a 2 to 4 week temporary foster home to save a California shelter dog from euthanasia. See urgent dogs in LA, Bay Area, and Inland Empire plus partner rescues that cover vet care.",
+        "intro": "You do not have to adopt permanently to save a life. Many municipal shelter dogs only need a 2 to 4 week temporary foster home so an approved 501(c)(3) rescue can pull them before their deadline.",
+        "filter_fn": lambda d: True,
+    },
+    {
+        "slug": "foster-urgent-dogs-bay-area",
+        "name": "Urgent Dog Fosters Needed: Bay Area (Oakland, San Jose, Contra Costa)",
+        "title": "Foster Urgent Shelter Dogs in the Bay Area (Oakland, San Jose, Contra Costa) | UrgentPaws",
+        "h1": "Urgent Dog Fosters Needed in the Bay Area",
+        "meta_desc": "Live list of Bay Area shelter dogs facing deadlines at Oakland Animal Services, San Jose Animal Care Center, and Contra Costa Animal Services. Step up for a 2-4 week foster.",
+        "intro": "Live urgent dog feed across Bay Area municipal shelters. Check direct shelter foster options or connect with local Bay Area 501(c)(3) rescues for Rescue Only dogs.",
+        "filter_fn": lambda d: (d.get("region") or "") == "Bay Area",
+    },
+    {
+        "slug": "foster-urgent-dogs-los-angeles",
+        "name": "Urgent Dog Fosters Needed: Los Angeles (LAAS & LA County DACC)",
+        "title": "Foster Urgent Shelter Dogs in Los Angeles (LAAS & LA County Shelters) | UrgentPaws",
+        "h1": "Urgent Dog Fosters Needed in Los Angeles",
+        "meta_desc": "Live urgent dog list across all 6 LA Animal Services shelters and 7 LA County DACC centers. Find out how to adopt directly or offer a 2-4 week rescue foster.",
+        "intro": "Live urgent dog feed across Los Angeles city and county shelters. See which dogs are open for direct shelter foster and which need a 2-4 week rescue foster hold.",
+        "filter_fn": lambda d: (d.get("region") or "") == "LA County",
+    },
+    {
         "slug": "california-shelter-euthanasia-list",
         "name": "California Shelter Euthanasia & Red List Dogs",
         "title": "California Shelter Euthanasia List & Final Call Red List Dogs (Live) | UrgentPaws",
@@ -2581,10 +2608,27 @@ def generate_static_seo_pages(unique_dogs: list[dict], shelters: list[dict], now
             or (not d.get("shelter_slug") and (d.get("county") or "").lower() == cfg["county"].lower())
         ]
 
+        sample_dogs = ", ".join(
+            f"{d.get('name')} ({d.get('animal_id')})"
+            for d in shelter_dogs[:3]
+            if d.get("name") and d.get("animal_id")
+        )
+        sample_clause = f" Currently listed: {sample_dogs}." if sample_dogs else ""
+
+        dynamic_title = (
+            f"{cfg['name']} Urgent Dogs & Red List ({len(shelter_dogs)} Active - Foster or Pull) | UrgentPaws"
+            if shelter_dogs
+            else cfg["title"]
+        )
+        dynamic_desc = (
+            f"Live {cfg['name']} euthanasia & red list tracker updated every 3 hours.{sample_clause} "
+            f"See Animal IDs, deadlines, and how to offer a 2-4 week foster home."
+        )
+
         page_html = render_directory_html(
             page_url=page_url,
-            title=cfg["title"],
-            meta_desc=cfg["meta_desc"],
+            title=dynamic_title,
+            meta_desc=dynamic_desc,
             h1=cfg["h1"],
             breadcrumb_label=cfg["name"],
             intro=cfg["intro"],
