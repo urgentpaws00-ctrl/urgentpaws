@@ -737,23 +737,23 @@ def write_caption(dogs: list[dict]) -> None:
     for i, d in enumerate(dogs, start=1):
         aid = (d.get("animal_id") or "").strip()
         display_name, is_fallback = extract_display_name(d)
-        label = display_name if is_fallback else (f"{display_name} (#{aid})" if aid else display_name)
+        label = display_name if is_fallback else (f"{display_name} ({aid})" if aid else display_name)
         shelter = clean_shelter_label(d.get("shelter") or "", d.get("city") or "", aid)
         badge = d.get("deadline_or_urgency") or "Urgent"
         dog_uid = d.get("id") or aid
         link = f"https://www.urgentpaws.org/?dog={dog_uid}" if dog_uid else "https://www.urgentpaws.org"
-        dog_lines.append(f"{i}. {label} — {shelter} [{badge}]\n   {link}")
+        dog_lines.append(f"{i}. {label} - {shelter} [{badge}]\n   {link}")
 
     lines = [
-        f"🚨 CALIFORNIA URGENT SHELTER LIST ({today_short}) — Can you offer a 2 to 4 week foster spot?",
+        f"🚨 CALIFORNIA URGENT SHELTER LIST ({today_short}) - Can you offer a 2 to 4 week foster spot?",
         "",
         "Even 'Rescue Only' dogs can be pulled when a temporary foster steps up first (partner rescues typically cover vet care and supplies).",
         "",
         *dog_lines,
         "",
-        "Tap the link in bio (urgentpaws.org) and hit 'Foster / Pull Info' on any dog for exact steps, regional rescue contacts, or direct shelter links—or share this Reel to your Story.",
+        "Tap the link in bio (urgentpaws.org) and hit 'Foster / Pull Info' on any dog for exact steps, regional rescue contacts, or direct shelter links - or share this Reel to your Story.",
         "",
-        "#UrgentDogs #CaliforniaShelterDogs #FosterSavesLives #LAAnimalServices #RiversideShelterDogs #AdoptDontShop",
+        "#FosterSavesLives #CaliforniaShelterDogs #UrgentDogs #AdoptDontShop #ShelterDogsOfInstagram",
     ]
 
     caption_text = "\n".join(lines) + "\n"
