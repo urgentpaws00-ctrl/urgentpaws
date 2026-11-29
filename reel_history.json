@@ -27,14 +27,14 @@
     "laas-a2280946",
     "laas-a2299867",
     "laas-a2296899",
-    "stanislaus-a615999"
+    "stanislaus-a615999",
+    "laas-a2305498",
+    "stanislaus-a615993",
+    "sj-acs-a1417398",
+    "oas-22655119",
+    "24pc-ccst-a1056263"
   ],
   "shelters": [
-    "la animal services (south los angeles)",
-    "la animal services (north central)",
-    "la animal services (harbor)",
-    "la animal services (west valley)",
-    "la animal services (east valley)",
     "stanislaus animal services (modesto)",
     "la animal services (north central)",
     "la animal services (west valley)",
@@ -49,6 +49,11 @@
     "la animal services (north central)",
     "la animal services (south los angeles)",
     "la animal services (harbor)",
-    "stanislaus animal services (modesto)"
+    "stanislaus animal services (modesto)",
+    "la animal services (north central)",
+    "stanislaus animal services (modesto)",
+    "san jose animal care center",
+    "oakland animal services",
+    "contra costa county animal services - martinez"
   ]
 }
