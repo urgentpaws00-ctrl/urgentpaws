@@ -70,6 +70,15 @@ jobs:
           else
             python generate_carousel.py --from-reel
           fi
+          
+      - name: Upload carousel slides as downloadable artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: carousel-slides
+          path: |
+            carousel_slides/
+            carousel_caption.txt
+          retention-days: 7
 
       - name: Commit and push Carousel slides & caption
         run: |
