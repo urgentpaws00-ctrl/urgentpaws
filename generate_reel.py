@@ -10,12 +10,25 @@ from playwright.sync_api import sync_playwright
 
 PT_TZ = ZoneInfo("America/Los_Angeles")
 HISTORY_FILE = "reel_history.json"
-SLIDE_SECONDS = 1.6
+TARGET_REEL_SECONDS = 15.0
 
 PLACEHOLDER_NAMES = {
     "laas", "unknown", "unnamed", "no name", "n/a", "na", "none",
     "dog", "urgent dog", "shelter dog", "available", "stray",
 }
+
+EXPIRED_STATUS_KEYWORDS = (
+    "EXPIRED",
+    "DEADLINE PASSED",
+    "PAST DEADLINE",
+    "EUTHANIZED",
+    "ADOPTED",
+    "RESCUED",
+    "RECLAIMED",
+    "PULLED",
+    "SAFE",
+    "NO LONGER AVAILABLE",
+)
 
 
 def extract_display_name(dog: dict) -> tuple[str, bool]:
@@ -64,7 +77,7 @@ def parse_deadline_days_away(dog: dict) -> int | None:
             pass
 
     # 3. Match DEADLINE/DUE/EXIT/BY MM/DD without year
-    m_short = re.search(r"\b(?:DEADLINE|DUE|EXIT|BY)\s+(\d{1,2})/(\d{1,2})\b", text, re.IGNORECASE)
+    m_short = re.search(r"\b(?:DEADLINE|DUE|EXIT|BY|BEFORE)\s+(\d{1,2})/(\d{1,2})\b", text, re.IGNORECASE)
     if m_short:
         month, day = int(m_short.group(1)), int(m_short.group(2))
         try:
@@ -76,6 +89,19 @@ def parse_deadline_days_away(dog: dict) -> int | None:
             pass
 
     return None
+
+
+def is_deadline_expired(dog: dict, days_away: int | None) -> bool:
+    """Strictly filters out any dog whose deadline has passed or whose status is closed."""
+    if days_away is not None and days_away < 0:
+        return True
+
+    combined = " ".join(
+        str(dog.get(k) or "")
+        for k in ("deadline_or_urgency", "deadline", "status", "needs_type", "transport_note")
+    ).upper()
+
+    return any(kw in combined for kw in EXPIRED_STATUS_KEYWORDS)
 
 
 def load_history() -> dict:
@@ -142,14 +168,15 @@ def select_reel_dogs(count: int = 5) -> list[dict]:
     recently_featured = set(hist["dog_ids"])
     recent_shelters = set(hist["shelters"][-5:])
 
-    valid_dogs = []
+    pool: list[tuple[dict, int | None]] = []
     for d in dogs:
         days_away = parse_deadline_days_away(d)
-        if days_away is not None and days_away < 0:
+        if is_deadline_expired(d, days_away):
             continue
-        valid_dogs.append((d, days_away))
+        pool.append((d, days_away))
 
-    pool = valid_dogs if valid_dogs else [(d, None) for d in dogs]
+    if not pool:
+        raise ValueError("No active non-expired dogs found in dogs.json.")
 
     def rank_key(item: tuple[dict, int | None]) -> tuple:
         d, days_away = item
@@ -718,8 +745,11 @@ def write_caption(dogs: list[dict]) -> None:
         "#UrgentDogs #CaliforniaShelterDogs #LAAnimalServices #RiversideShelterDogs #FosterSavesLives #AdoptDontShop",
     ]
 
+    caption_text = "\n".join(lines) + "\n"
     with open("reel_caption.txt", "w", encoding="utf-8") as f:
-        f.write("\n".join(lines) + "\n")
+        f.write(caption_text)
+    with open("carousel_caption.txt", "w", encoding="utf-8") as f:
+        f.write(caption_text)
 
 
 def generate_slideshow_video(dogs: list[dict], out_mp4: str = "latest_reel.mp4") -> None:
@@ -729,6 +759,8 @@ def generate_slideshow_video(dogs: list[dict], out_mp4: str = "latest_reel.mp4")
     for idx, dog in enumerate(dogs, start=1):
         slides.append((f"slide_{idx + 1:02d}_dog.png", build_dog_slide_html(dog, idx, len(dogs))))
     slides.append((f"slide_{len(dogs) + 2:02d}_cta.png", build_cta_slide_html()))
+
+    per_slide_duration = round(TARGET_REEL_SECONDS / len(slides), 3)
 
     with tempfile.TemporaryDirectory() as tmpdir:
         png_paths: list[str] = []
@@ -754,13 +786,11 @@ def generate_slideshow_video(dogs: list[dict], out_mp4: str = "latest_reel.mp4")
             context.close()
             browser.close()
 
-        # Build FFmpeg concat file with exact per-slide duration + smooth subtle zoom
         concat_path = os.path.join(tmpdir, "slides.txt")
         with open(concat_path, "w", encoding="utf-8") as f:
             for p_path in png_paths:
                 f.write(f"file '{p_path}'\n")
-                f.write(f"duration {SLIDE_SECONDS}\n")
-            # FFmpeg concat demuxer requires repeating the final file path
+                f.write(f"duration {per_slide_duration}\n")
             f.write(f"file '{png_paths[-1]}'\n")
 
         vf_filter = (
@@ -775,7 +805,7 @@ def generate_slideshow_video(dogs: list[dict], out_mp4: str = "latest_reel.mp4")
                 "-f", "concat", "-safe", "0", "-i", concat_path,
                 "-stream_loop", "-1", "-i", "audio.mp3",
                 "-vf", vf_filter,
-                "-shortest",
+                "-t", f"{TARGET_REEL_SECONDS:.2f}",
                 "-c:v", "libx264", "-pix_fmt", "yuv420p", "-r", "30",
                 "-c:a", "aac", "-b:a", "128k",
                 "-movflags", "+faststart",
@@ -787,7 +817,7 @@ def generate_slideshow_video(dogs: list[dict], out_mp4: str = "latest_reel.mp4")
                 "-f", "concat", "-safe", "0", "-i", concat_path,
                 "-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100",
                 "-vf", vf_filter,
-                "-shortest",
+                "-t", f"{TARGET_REEL_SECONDS:.2f}",
                 "-c:v", "libx264", "-pix_fmt", "yuv420p", "-r", "30",
                 "-c:a", "aac", "-b:a", "128k",
                 "-movflags", "+faststart",
@@ -795,7 +825,10 @@ def generate_slideshow_video(dogs: list[dict], out_mp4: str = "latest_reel.mp4")
             ]
 
         subprocess.run(cmd, check=True)
-        print(f"Generated {out_mp4} ({os.path.getsize(out_mp4)} bytes, {len(png_paths)} slides)")
+        print(
+            f"Generated {out_mp4} ({os.path.getsize(out_mp4)} bytes, "
+            f"{len(png_paths)} slides @ {per_slide_duration}s each = {TARGET_REEL_SECONDS}s)"
+        )
 
 
 def main() -> None:
@@ -803,7 +836,7 @@ def main() -> None:
     generate_slideshow_video(dogs, out_mp4="latest_reel.mp4")
     write_caption(dogs)
     names = [extract_display_name(d)[0] for d in dogs]
-    print(f"Generated multi-dog slideshow Reel featuring: {', '.join(names)}")
+    print(f"Generated 15s multi-dog slideshow Reel featuring: {', '.join(names)}")
 
 
 if __name__ == "__main__":
