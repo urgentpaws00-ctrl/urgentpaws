@@ -120,25 +120,25 @@ LAAS_ALERT_BOARDS = [
     {
         "label": "LAAS Euthanasia Alert",
         "badge": "EUTHANASIA ALERT",
-        "urgency_type": "LAAS Euthanasia Alert (6 Shelters)",
+        "urgency_type": "",
         "url": "https://petharbor.com/results.asp?WHERE=type_DOG&PAGE=1&searchtype=ALL&friends=1&samaritans=1&nosuccess=0&rows=50&imght=120&imgres=thumb&view=sysadm.v_lact_alert_euth&start=3&SHELTERLIST=%27LACT%27,%27LACT1%27,%27LACT4%27,%27LACT3%27,%27LACT2%27,%27LACT5%27,%27LACT6%27&OrderBy=shelter",
     },
     {
         "label": "LAAS Urgent Needs Alert",
         "badge": "URGENT NEEDS ALERT",
-        "urgency_type": "LAAS Urgent Needs / Escalating Stress",
+        "urgency_type": "Escalating Kennel Stress",
         "url": "https://petharbor.com/results.asp?WHERE=type_DOG&PAGE=1&searchtype=ALL&friends=1&samaritans=1&nosuccess=0&rows=50&imght=120&imgres=thumb&view=sysadm.v_lact_alert_yellow2&start=3&SHELTERLIST=%27LACT%27,%27LACT1%27,%27LACT4%27,%27LACT3%27,%27LACT2%27,%27LACT5%27,%27LACT6%27&OrderBy=shelter",
     },
     {
         "label": "LAAS Orange Alert (Urgent Medical)",
         "badge": "ORANGE MEDICAL ALERT",
-        "urgency_type": "LAAS Urgent Medical (Orange Alert)",
+        "urgency_type": "Urgent Medical",
         "url": "https://petharbor.com/results.asp?searchtype=ALL&start=3&friends=1&samaritans=1&nosuccess=0&orderby=shelter&rows=50&imght=120&imgres=Detail&view=sysadm.v_lact_alert_orange&shelterlist=%27LACT%27,%27LACT1%27,%27LACT4%27,%27LACT3%27,%27LACT2%27,%27LACT5%27,%27LACT6%27&where=type_DOG&PAGE=1",
     },
     {
         "label": "LAAS Blue Alert (Severe Medical)",
         "badge": "BLUE MEDICAL ALERT",
-        "urgency_type": "LAAS Severe Medical (Blue Alert)",
+        "urgency_type": "Severe Medical",
         "url": "https://petharbor.com/results.asp?WHERE=type_DOG&PAGE=1&searchtype=ALL&friends=1&samaritans=1&nosuccess=0&rows=50&imght=120&imgres=thumb&view=sysadm.v_lact_alert_blue&start=3&SHELTERLIST=%27LACT%27,%27LACT1%27,%27LACT4%27,%27LACT3%27,%27LACT2%27,%27LACT5%27,%27LACT6%27&OrderBy=shelter",
     },
 ]
@@ -1145,7 +1145,7 @@ def scrape_laas_newhope_alerts(page, cfg: dict, now_iso: str) -> list[dict]:
                 "urgency_type": board["urgency_type"],
                 "deadline_or_urgency": board["badge"],
                 "needs_type": "New Hope Rescue Pull Only" if RESCUE_ONLY_PATTERN.search(txt) else "New Hope Rescue Pull or Adopt",
-                "transport_note": f"Active on {board['label']}",
+                "transport_note": "",
                 "photo_url": r.get("img") or "",
                 "listing_url": href or f"https://www.laanimalservices.com/pet/{animal_id.lower()}",
                 "updated_at": now_iso,
@@ -1796,6 +1796,11 @@ def enrich_dog_for_fosters(dog: dict, shelter_cfg: dict | None = None) -> dict:
 
 def normalize_dog_record(dog: dict, shelter_cfg: dict | None) -> dict:
     """Standardizes needs_type into exact Rescue-Only, Foster-Eligible, or Adoptable categories."""
+    if (dog.get("urgency_type") or "").startswith("LAAS Euthanasia Alert"):
+        dog["urgency_type"] = ""
+    if (dog.get("transport_note") or "").startswith("Active on LAAS"):
+        dog["transport_note"] = ""
+
     for field, limit in (("breed", 50), ("age", 25), ("size", 25)):
         val = dog.get(field) or ""
         if val and not is_clean_meta(val, limit):
