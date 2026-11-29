@@ -10,7 +10,9 @@ from playwright.sync_api import sync_playwright
 
 PT_TZ = ZoneInfo("America/Los_Angeles")
 HISTORY_FILE = "reel_history.json"
-TARGET_REEL_SECONDS = 15.0
+COVER_SECONDS = 2.2
+DOG_SECONDS = 3.2
+CTA_SECONDS = 4.0
 
 PLACEHOLDER_NAMES = {
     "laas", "unknown", "unnamed", "no name", "n/a", "na", "none",
@@ -762,17 +764,17 @@ def write_caption(dogs: list[dict]) -> None:
 
 
 def generate_slideshow_video(dogs: list[dict], out_mp4: str = "latest_reel.mp4") -> None:
-    slides: list[tuple[str, str]] = [
-        ("slide_01_cover.png", build_cover_slide_html(dogs)),
+    slides: list[tuple[str, str, float]] = [
+        ("slide_01_cover.png", build_cover_slide_html(dogs), COVER_SECONDS),
     ]
     for idx, dog in enumerate(dogs, start=1):
-        slides.append((f"slide_{idx + 1:02d}_dog.png", build_dog_slide_html(dog, idx, len(dogs))))
-    slides.append((f"slide_{len(dogs) + 2:02d}_cta.png", build_cta_slide_html()))
+        slides.append((f"slide_{idx + 1:02d}_dog.png", build_dog_slide_html(dog, idx, len(dogs)), DOG_SECONDS))
+    slides.append((f"slide_{len(dogs) + 2:02d}_cta.png", build_cta_slide_html(), CTA_SECONDS))
 
-    per_slide_duration = round(TARGET_REEL_SECONDS / len(slides), 3)
+    total_seconds = round(sum(dur for _, _, dur in slides), 2)
 
     with tempfile.TemporaryDirectory() as tmpdir:
-        png_paths: list[str] = []
+        png_entries: list[tuple[str, float]] = []
 
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True)
@@ -782,7 +784,7 @@ def generate_slideshow_video(dogs: list[dict], out_mp4: str = "latest_reel.mp4")
             )
             page = context.new_page()
 
-            for filename, slide_html in slides:
+            for filename, slide_html, dur in slides:
                 html_path = os.path.join(tmpdir, filename.replace(".png", ".html"))
                 with open(html_path, "w", encoding="utf-8") as f:
                     f.write(slide_html)
@@ -790,17 +792,17 @@ def generate_slideshow_video(dogs: list[dict], out_mp4: str = "latest_reel.mp4")
                 page.goto(f"file://{html_path}", wait_until="networkidle", timeout=30000)
                 png_path = os.path.join(tmpdir, filename)
                 page.screenshot(path=png_path, type="png")
-                png_paths.append(png_path)
+                png_entries.append((png_path, dur))
 
             context.close()
             browser.close()
 
         concat_path = os.path.join(tmpdir, "slides.txt")
         with open(concat_path, "w", encoding="utf-8") as f:
-            for p_path in png_paths:
+            for p_path, dur in png_entries:
                 f.write(f"file '{p_path}'\n")
-                f.write(f"duration {per_slide_duration}\n")
-            f.write(f"file '{png_paths[-1]}'\n")
+                f.write(f"duration {dur}\n")
+            f.write(f"file '{png_entries[-1][0]}'\n")
 
         vf_filter = (
             "fps=30,"
@@ -808,35 +810,28 @@ def generate_slideshow_video(dogs: list[dict], out_mp4: str = "latest_reel.mp4")
             "unsharp=5:5:0.75:5:5:0.0"
         )
 
-        if os.path.exists("audio.mp3"):
-            cmd = [
-                "ffmpeg", "-y",
-                "-f", "concat", "-safe", "0", "-i", concat_path,
-                "-stream_loop", "-1", "-i", "audio.mp3",
-                "-vf", vf_filter,
-                "-t", f"{TARGET_REEL_SECONDS:.2f}",
-                "-c:v", "libx264", "-pix_fmt", "yuv420p", "-r", "30",
-                "-c:a", "aac", "-b:a", "128k",
-                "-movflags", "+faststart",
-                out_mp4,
-            ]
-        else:
-            cmd = [
-                "ffmpeg", "-y",
-                "-f", "concat", "-safe", "0", "-i", concat_path,
-                "-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100",
-                "-vf", vf_filter,
-                "-t", f"{TARGET_REEL_SECONDS:.2f}",
-                "-c:v", "libx264", "-pix_fmt", "yuv420p", "-r", "30",
-                "-c:a", "aac", "-b:a", "128k",
-                "-movflags", "+faststart",
-                out_mp4,
-            ]
+        audio_args = (
+            ["-stream_loop", "-1", "-i", "audio.mp3"]
+            if os.path.exists("audio.mp3")
+            else ["-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100"]
+        )
+
+        cmd = [
+            "ffmpeg", "-y",
+            "-f", "concat", "-safe", "0", "-i", concat_path,
+            *audio_args,
+            "-vf", vf_filter,
+            "-t", f"{total_seconds:.2f}",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-r", "30",
+            "-c:a", "aac", "-b:a", "128k",
+            "-movflags", "+faststart",
+            out_mp4,
+        ]
 
         subprocess.run(cmd, check=True)
         print(
             f"Generated {out_mp4} ({os.path.getsize(out_mp4)} bytes, "
-            f"{len(png_paths)} slides @ {per_slide_duration}s each = {TARGET_REEL_SECONDS}s)"
+            f"{len(png_entries)} slides = {total_seconds}s)"
         )
 
 
