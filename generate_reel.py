@@ -357,28 +357,28 @@ def build_cover_slide_html(dogs: list[dict]) -> str:
       margin-bottom: 18px;
     }}
     h1 {{
-      font-size: 88px;
+      font-size: 86px;
       font-weight: 900;
-      line-height: 1.03;
+      line-height: 1.04;
       letter-spacing: -0.025em;
       color: #ffffff;
     }}
     .sub {{
-      margin-top: 26px;
-      font-size: 36px;
+      margin-top: 24px;
+      font-size: 35px;
       line-height: 1.35;
       color: #e2e8f0;
       font-weight: 600;
     }}
     .cta-bar {{
-      margin-top: 42px;
+      margin-top: 40px;
       background: #dc2626;
       border-radius: 22px;
       padding: 24px 32px;
       display: flex;
       justify-content: space-between;
       align-items: center;
-      font-size: 33px;
+      font-size: 31px;
       font-weight: 900;
       box-shadow: 0 12px 30px rgba(220, 38, 38, 0.35);
     }}
@@ -391,11 +391,11 @@ def build_cover_slide_html(dogs: list[dict]) -> str:
       <span class="pill-date">{html.escape(today_label)}</span>
     </div>
     <div class="hero-copy">
-      <div class="kicker">Time-Sensitive Shelter Alert</div>
-      <h1>{len(dogs)} Urgent Shelter Dogs Need Help Now</h1>
+      <div class="kicker">2–4 Week Fosters &amp; Rescues Needed</div>
+      <h1>{len(dogs)} Urgent Shelter Dogs Out of Time</h1>
       <p class="sub">{html.escape(region_line)}</p>
       <div class="cta-bar">
-        <span>Watch for IDs, shelters &amp; deadlines</span>
+        <span>How to foster or pull before deadline</span>
         <span>urgentpaws.org</span>
       </div>
     </div>
@@ -410,7 +410,14 @@ def build_dog_slide_html(dog: dict, index: int, total: int) -> str:
     shelter = clean_shelter_label(dog.get("shelter") or "", dog.get("city") or "", aid)
     badge = dog.get("deadline_or_urgency") or "URGENT DEADLINE"
     needs = dog.get("needs_type") or "Needs Immediate Rescue, Foster, or Adopter"
-    note = (dog.get("transport_note") or "").strip()
+    reason_tag = (dog.get("reason_tag") or "").strip()
+
+    raw_note = (dog.get("transport_note") or "").strip()
+    if re.match(r"^active on laas", raw_note, re.IGNORECASE):
+        raw_note = ""
+    if not raw_note and reason_tag and reason_tag.lower() != "urgent deadline":
+        raw_note = f"Flagged: {reason_tag}"
+
     photo = (dog.get("photo_url") or "").strip()
     meta = " • ".join(
         html.escape(x)
@@ -611,9 +618,9 @@ def build_dog_slide_html(dog: dict, index: int, total: int) -> str:
       <p class="shelter">{html.escape(shelter)}</p>
       {f'<p class="meta">{meta}</p>' if meta else ''}
       <div class="needs-box">{html.escape(needs)}</div>
-      {f'<p class="note">{html.escape(note)}</p>' if note else ''}
+      {f'<p class="note">{html.escape(raw_note)}</p>' if raw_note else ''}
       <div class="cta-bar">
-        <span>Official shelter link &amp; live list:</span>
+        <span>Foster steps &amp; rescue contacts:</span>
         <strong>urgentpaws.org</strong>
       </div>
     </section>
@@ -645,33 +652,33 @@ def build_cta_slide_html() -> str:
       text-transform: uppercase;
     }
     h2 {
-      font-size: 80px;
+      font-size: 78px;
       font-weight: 900;
       line-height: 1.06;
       letter-spacing: -0.02em;
       margin-top: 32px;
     }
     .steps {
-      margin-top: 54px;
+      margin-top: 48px;
       display: flex;
       flex-direction: column;
-      gap: 30px;
+      gap: 28px;
     }
     .step {
       background: #1e293b;
       border: 1px solid rgba(255,255,255,0.14);
       border-radius: 24px;
-      padding: 34px 36px;
+      padding: 32px 36px;
     }
     .step strong {
       display: block;
-      font-size: 36px;
+      font-size: 35px;
       font-weight: 800;
       color: #ffffff;
       margin-bottom: 10px;
     }
     .step span {
-      font-size: 30px;
+      font-size: 29px;
       color: #cbd5e1;
       line-height: 1.38;
     }
@@ -697,25 +704,25 @@ def build_cta_slide_html() -> str:
   </style>
   <div class="cta-slide">
     <div>
-      <span class="badge">Live Directory • Updated Every 3 Hours</span>
-      <h2>How to Help These Dogs Today</h2>
+      <span class="badge">Live Feed • Updated Every 3 Hours</span>
+      <h2>Can You Foster for 2 to 4 Weeks?</h2>
       <div class="steps">
         <div class="step">
-          <strong>1. Copy the Animal ID (A#)</strong>
-          <span>Use the exact ID shown on each slide so shelter staff and rescues can pull the record fast.</span>
+          <strong>1. Even "Rescue Only" Dogs Can Be Fostered</strong>
+          <span>501(c)(3) rescues can only pull when a foster steps up first—and rescues typically cover vet care and supplies.</span>
         </div>
         <div class="step">
-          <strong>2. Check Live Status &amp; Direct Links</strong>
-          <span>Search any dog on UrgentPaws for official shelter listing URLs and rescue-only vs. foster status.</span>
+          <strong>2. Tap "Foster / Pull Info" on Any Card</strong>
+          <span>Get the exact shelter rules, regional rescue partners, and a one-tap foster message on UrgentPaws.</span>
         </div>
         <div class="step">
-          <strong>3. Share to Your Story &amp; Tag Rescues</strong>
+          <strong>3. Share to Your Story Before Time Runs Out</strong>
           <span>One reshare puts these dogs in front of local California fosters before deadlines pass.</span>
         </div>
       </div>
     </div>
     <div class="url-box">
-      <small>Search all California shelter systems free at</small>
+      <small>Tap link in bio for live deadlines &amp; foster steps</small>
       <strong>urgentpaws.org</strong>
     </div>
   </div>
@@ -736,13 +743,15 @@ def write_caption(dogs: list[dict]) -> None:
         dog_lines.append(f"{i}. {label} — {shelter} [{badge}]\n   {link}")
 
     lines = [
-        f"🚨 CALIFORNIA URGENT SHELTER LIST ({today_short}) — {len(dogs)} dogs facing immediate deadlines.",
+        f"🚨 CALIFORNIA URGENT SHELTER LIST ({today_short}) — Can you offer a 2 to 4 week foster spot?",
+        "",
+        "Even 'Rescue Only' dogs can be pulled when a temporary foster steps up first (partner rescues typically cover vet care and supplies).",
         "",
         *dog_lines,
         "",
-        "Please share this Reel to your Story or send to someone in California who can foster, adopt, or tag a 501(c)(3) rescue before time runs out.",
+        "Tap the link in bio (urgentpaws.org) and hit 'Foster / Pull Info' on any dog for exact steps, regional rescue contacts, or direct shelter links—or share this Reel to your Story.",
         "",
-        "#UrgentDogs #CaliforniaShelterDogs #LAAnimalServices #RiversideShelterDogs #FosterSavesLives #AdoptDontShop",
+        "#UrgentDogs #CaliforniaShelterDogs #FosterSavesLives #LAAnimalServices #RiversideShelterDogs #AdoptDontShop",
     ]
 
     caption_text = "\n".join(lines) + "\n"
