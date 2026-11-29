@@ -67,6 +67,40 @@ DACC_CENTER_EMAILS = {
     "castaic": "DACCCastaicRescue@animalcare.lacounty.gov",
 }
 
+SHELTER_TRANSFER_INFO = {
+    "downey": {"region": "LA County", "rescue_email": "DACCDowneyRescue@animalcare.lacounty.gov"},
+    "carson": {"region": "LA County", "rescue_email": "DACCCarsonRescue@animalcare.lacounty.gov"},
+    "gardena": {"region": "LA County", "rescue_email": "DACCCarsonRescue@animalcare.lacounty.gov"},
+    "baldwin park": {"region": "LA County", "rescue_email": "DACCBaldwinParkRescue@animalcare.lacounty.gov"},
+    "lancaster": {"region": "LA County", "rescue_email": "DACCLancasterRescue@animalcare.lacounty.gov"},
+    "palmdale": {"region": "LA County", "rescue_email": "DACCPalmdaleRescue@animalcare.lacounty.gov"},
+    "agoura": {"region": "LA County", "rescue_email": "DACCAgouraRescue@animalcare.lacounty.gov"},
+    "castaic": {"region": "LA County", "rescue_email": "DACCCastaicRescue@animalcare.lacounty.gov"},
+    "la animal services": {"region": "LA County", "rescue_email": "ani.newhope@lacity.org"},
+    "east valley": {"region": "LA County", "rescue_email": "ani.newhope@lacity.org"},
+    "west valley": {"region": "LA County", "rescue_email": "ani.newhope@lacity.org"},
+    "west los angeles": {"region": "LA County", "rescue_email": "ani.newhope@lacity.org"},
+    "south los angeles": {"region": "LA County", "rescue_email": "ani.newhope@lacity.org"},
+    "harbor": {"region": "LA County", "rescue_email": "ani.newhope@lacity.org"},
+    "north central": {"region": "LA County", "rescue_email": "ani.newhope@lacity.org"},
+    "devore": {"region": "Inland Empire", "rescue_email": "SBAC.Rescue@dph.sbcounty.gov"},
+    "big bear": {"region": "Inland Empire", "rescue_email": "SBAC.Rescue@dph.sbcounty.gov"},
+    "san bernardino": {"region": "Inland Empire", "rescue_email": "SBRescue@sbcity.org"},
+    "riverside": {"region": "Inland Empire", "rescue_email": "transfer@rivco.org"},
+    "jurupa valley": {"region": "Inland Empire", "rescue_email": "transfer@rivco.org"},
+    "san jacinto": {"region": "Inland Empire", "rescue_email": "transfer@rivco.org"},
+    "orange": {"region": "Orange County", "rescue_email": "rescue@occr.ocgov.com"},
+    "tustin": {"region": "Orange County", "rescue_email": "rescue@occr.ocgov.com"},
+    "oakland": {"region": "Bay Area", "rescue_email": "oasrescue@oaklandca.gov"},
+    "san jose": {"region": "Bay Area", "rescue_email": "sjacrescue@sanjoseca.gov"},
+    "contra costa": {"region": "Bay Area", "rescue_email": "asd.rescue@asd.cccounty.us"},
+    "sacramento": {"region": "Central Valley & NorCal", "rescue_email": "bradshawrescue@saccounty.gov"},
+    "bradshaw": {"region": "Central Valley & NorCal", "rescue_email": "bradshawrescue@saccounty.gov"},
+    "stanislaus": {"region": "Central Valley & NorCal", "rescue_email": "rescue@stancounty.com"},
+    "fresno": {"region": "Central Valley & NorCal", "rescue_email": "rescue@fresnohumane.org"},
+    "kern": {"region": "Central Valley & NorCal", "rescue_email": "animalservices@kerncounty.com"},
+}
+
 PETCONNECT_CARD_SELECTOR = (
     "a[href*='Details'], a[href*='details'], .gridResult, "
     "[class*='gridResult'], [class*='petCard']"
@@ -162,7 +196,7 @@ PROGRAMMATIC_SEO_LANDERS = [
         "slug": "urgent-pit-bulls-california",
         "name": "Urgent Pit Bulls & Bully Breeds in California Shelters",
         "title": "Urgent Pit Bulls, Staffies & Bully Breeds on California Shelter Lists | UrgentPaws",
-        "h1": "Urgent Pit Bulls, Staffies & Bully Breeds in California Shelters",
+        "h1": "Urgent Pit Bulls, Staffies & Bully Breeds on California Shelter Lists",
         "meta_desc": "Live tracker of American Pit Bull Terriers, Staffordshire Terriers, and bully breed dogs on California shelter euthanasia lists and rescue-only boards.",
         "intro": "Pit Bull Terriers, Staffordshire Terriers, American Bullies, and mixes currently on California municipal shelter urgent and rescue-only feeds.",
         "filter_fn": lambda d: bool(re.search(r"\b(pit\s*bull|staffordshire|bully|bulldog)\b", d.get("breed") or "", re.IGNORECASE)),
@@ -1717,6 +1751,49 @@ def infer_shelter_slug(dog: dict, shelters_by_county: dict[str, str]) -> str:
     return shelters_by_county.get(county, "")
 
 
+def enrich_dog_for_fosters(dog: dict, shelter_cfg: dict | None = None) -> dict:
+    """Adds plain-English reason_tag, is_rescue_only, region, and rescue_email."""
+    blob = " ".join(
+        str(dog.get(k) or "")
+        for k in ("needs_type", "urgency_type", "deadline_or_urgency", "transport_note", "notes", "medical_notes", "behavior_notes")
+    ).lower()
+
+    is_rescue_only = bool(RESCUE_ONLY_PATTERN.search(blob))
+
+    if any(w in blob for w in ("medical", "uri", "upper respiratory", "injur", "fracture", "mass", "parvo", "heartworm", "sick", "orange alert", "blue alert", "u-medical")):
+        reason_tag = "Medical"
+    elif any(w in blob for w in ("behavior", "behaviour", "kennel stress", "fearful", "reactive", "bite", "handling", "timid", "undersocialized", "u-behavior", "resq-bhv")):
+        reason_tag = "Behavioral"
+    elif any(w in blob for w in ("length of stay", "u-los", "space", "capacity", "overcrowded", "greatest risk")):
+        reason_tag = "Space / Time"
+    else:
+        reason_tag = "Urgent Deadline"
+
+    shelter_haystack = f"{dog.get('shelter', '')} {dog.get('city', '')} {dog.get('county', '')}".lower()
+    region = "California"
+    rescue_email = ""
+    for key, info in SHELTER_TRANSFER_INFO.items():
+        if key in shelter_haystack:
+            region = info["region"]
+            rescue_email = info["rescue_email"]
+            break
+
+    if not rescue_email:
+        note_email = re.search(r"[\w.+-]+@[\w-]+\.[\w.-]+", str(dog.get("transport_note") or ""))
+        if note_email:
+            rescue_email = note_email.group(0)
+        elif shelter_cfg and shelter_cfg.get("contact"):
+            cfg_email = re.search(r"[\w.+-]+@[\w-]+\.[\w.-]+", str(shelter_cfg.get("contact") or ""))
+            if cfg_email:
+                rescue_email = cfg_email.group(0)
+
+    dog["is_rescue_only"] = is_rescue_only
+    dog["reason_tag"] = reason_tag
+    dog["region"] = region
+    dog["rescue_email"] = rescue_email
+    return dog
+
+
 def normalize_dog_record(dog: dict, shelter_cfg: dict | None) -> dict:
     """Standardizes needs_type into exact Rescue-Only, Foster-Eligible, or Adoptable categories."""
     for field, limit in (("breed", 50), ("age", 25), ("size", 25)):
@@ -1747,7 +1824,7 @@ def normalize_dog_record(dog: dict, shelter_cfg: dict | None) -> dict:
     else:
         dog["needs_type"] = "Rescue Pull or Adopt"
 
-    return dog
+    return enrich_dog_for_fosters(dog, shelter_cfg)
 
 
 def sync_static_page_navs(shelters: list[dict] | None = None) -> None:
@@ -1848,6 +1925,7 @@ def sync_static_page_navs(shelters: list[dict] | None = None) -> None:
         if updated != content:
             with open(filename, "w", encoding="utf-8") as f:
                 f.write(updated)
+
 
 def build_seo_faqs(page_name: str, contact: str, address: str, foster_capable: bool) -> list[tuple[str, str]]:
     """Generates shelter- and intent-specific Q&As for visible content and FAQPage JSON-LD."""
@@ -2353,7 +2431,7 @@ def render_directory_html(
         <img src="logo.png" alt="UrgentPaws logo" class="brand-logo" onerror="this.style.display='none'">
         <div>
           <div class="brand-title">UrgentPaws</div>
-          <div class="brand-sub">Municipal shelter dogs facing urgent deadlines, with direct IDs and shelter links.</div>
+          <div class="brand-sub">Live California shelter deadlines, updated every 3 hours. See how to foster or help a dog before their time runs out.</div>
         </div>
       </a>
 
@@ -2703,7 +2781,7 @@ def main():
                 aid = prev["animal_id"].upper()
                 prev["id"] = f"24pc-ccst-{aid.lower()}"
                 prev["listing_url"] = f"https://24petconnect.com/CCASDTransferPreferredPets/Details/CCST/{aid}"
-            all_dogs.append(prev)
+            all_dogs.append(normalize_dog_record(prev, shelters_by_slug.get(slug)))
 
     seen = set()
     unique_dogs = []
