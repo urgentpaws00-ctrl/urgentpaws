@@ -889,10 +889,19 @@
           ? 'bg-red-100 text-red-800'
           : 'bg-amber-100 text-amber-900';
 
-        const urgencyType = escapeHtml(d.urgency_type || '');
-        const needsType = escapeHtml(d.needs_type || '');
-        const reasonTag = escapeHtml(inferReasonTag(d));
-        const transportNote = escapeHtml(d.transport_note || '');
+        const rawUrgencyType = (d.urgency_type || '').replace(/\s*\(6 Shelters\)/i, '').trim();
+        const rawNeedsType = (d.needs_type || '').trim();
+        const rawReasonTag = inferReasonTag(d);
+        const rawTransportNote = /^active on laas/i.test(d.transport_note || '') ? '' : (d.transport_note || '').trim();
+
+        const topBadgeLower = rawDeadline.toLowerCase();
+        const showReasonPill = rawReasonTag !== 'Urgent Deadline' || !/euthanasia|final call|deadline|alert/i.test(topBadgeLower);
+        const showUrgencyPill = rawUrgencyType && !topBadgeLower.includes(rawUrgencyType.toLowerCase()) && rawUrgencyType.toLowerCase() !== rawReasonTag.toLowerCase();
+
+        const urgencyType = escapeHtml(showUrgencyPill ? rawUrgencyType : '');
+        const needsType = escapeHtml(rawNeedsType);
+        const reasonTag = escapeHtml(showReasonPill ? rawReasonTag : '');
+        const transportNote = escapeHtml(rawTransportNote);
         const details = escapeHtml([breed, d.age, d.size].filter(Boolean).join(' | '));
         const photoUrl = safeUrl(d.photo_url);
         const listingUrl = safeUrl(d.listing_url);
@@ -932,7 +941,7 @@
                 ${ageLabel ? `<p class="text-xs text-neutral-400 mt-0.5">${ageLabel}</p>` : ''}
 
                 <div class="flex flex-wrap gap-1.5 mt-3">
-                  <span class="rounded-md bg-rose-50 border border-rose-200 text-rose-900 px-2 py-0.5 text-xs font-medium">Flagged: ${reasonTag}</span>
+                  ${reasonTag ? `<span class="rounded-md bg-rose-50 border border-rose-200 text-rose-900 px-2 py-0.5 text-xs font-medium">Flagged: ${reasonTag}</span>` : ''}
                   ${urgencyType ? `<span class="rounded-md bg-amber-50 border border-amber-200 text-amber-900 px-2 py-0.5 text-xs font-medium">${urgencyType}</span>` : ''}
                   ${needsType ? `<span class="rounded-md bg-neutral-100 text-neutral-800 px-2 py-0.5 text-xs font-medium">${needsType}</span>` : ''}
                   ${transportNote ? `<span class="rounded-md bg-sky-50 border border-sky-200 text-sky-900 px-2 py-0.5 text-xs font-medium">${transportNote}</span>` : ''}
