@@ -1,0 +1,91 @@
+name: Generate Daily 4:5 Carousel
+
+on:
+  schedule:
+    # Runs daily at 9:35 AM PT (17:35 UTC) right after generate-reel.yml
+    - cron: "35 17 * * *"
+  workflow_dispatch:
+    inputs:
+      dog_ids:
+        description: "Optional comma-separated dog IDs (leave blank to match latest Reel)"
+        required: false
+        default: ""
+      use_new_dogs:
+        description: "Select 5 fresh dogs instead of matching the latest Reel"
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: generate-urgentpaws-carousel
+  cancel-in-progress: true
+
+jobs:
+  build-carousel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          if [ -f requirements.txt ]; then
+            pip install -r requirements.txt
+          else
+            pip install playwright
+          fi
+
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('requirements.txt') }}
+          restore-keys: |
+            playwright-${{ runner.os }}-
+
+      - name: Install Playwright Chromium
+        run: |
+          if [ "${{ steps.playwright-cache.outputs.cache-hit }}" != "true" ]; then
+            playwright install --with-deps chromium
+          else
+            playwright install-deps chromium
+          fi
+
+      - name: Generate 4:5 Carousel slides & caption
+        env:
+          CUSTOM_IDS: ${{ github.event.inputs.dog_ids }}
+          USE_NEW_DOGS: ${{ github.event.inputs.use_new_dogs }}
+        run: |
+          if [ -n "$CUSTOM_IDS" ]; then
+            python generate_carousel.py --ids "$CUSTOM_IDS"
+          elif [ "$USE_NEW_DOGS" = "true" ]; then
+            python generate_carousel.py
+          else
+            python generate_carousel.py --from-reel
+          fi
+
+      - name: Commit and push Carousel slides & caption
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add reel_history.json carousel_caption.txt carousel_slides/
+          if git diff --staged --quiet; then
+            echo "No carousel assets changed."
+          else
+            git commit -m "chore: generate 4:5 carousel slides and caption"
+            git pull --rebase origin main || true
+            git push
+          fi
