@@ -42,14 +42,14 @@
     "sj-acs-a1411560",
     "oas-22707504",
     "24pc-ccst-a1053883",
-    "laas-a2307929"
+    "laas-a2307929",
+    "laas-a2306589",
+    "laas-a2278952",
+    "stanislaus-a615833",
+    "24pc-rvsdpublic-a1943034",
+    "24pc-kerncountyrescue-a1261853"
   ],
   "shelters": [
-    "riverside shelter",
-    "la animal services (north central)",
-    "la animal services (south los angeles)",
-    "la animal services (harbor)",
-    "stanislaus animal services (modesto)",
     "la animal services (north central)",
     "stanislaus animal services (modesto)",
     "san jose animal care center",
@@ -64,6 +64,11 @@
     "san jose animal care center",
     "oakland animal services",
     "contra costa county animal services - martinez",
-    "la animal services (south los angeles)"
+    "la animal services (south los angeles)",
+    "la animal services (east valley)",
+    "la animal services (north central)",
+    "stanislaus animal services (modesto)",
+    "riverside shelter",
+    "bakersfield shelter"
   ]
 }
