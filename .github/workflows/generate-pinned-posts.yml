@@ -1,0 +1,44 @@
+name: Generate UrgentPaws Pinned Posts
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-pinned-posts:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Playwright and Chromium
+        run: |
+          pip install playwright
+          playwright install chromium --with-deps
+
+      - name: Generate pinned post slides and captions
+        run: python generate_pinned_posts.py
+
+      - name: Upload Pinned Posts Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: urgentpaws-pinned-posts
+          path: pinned_assets/
+
+      - name: Commit pinned_assets to repo
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add pinned_assets/
+          if ! git diff --cached --quiet; then
+            git commit -m "Generate pinned Instagram post assets"
+            git pull --rebase origin main
+            git push
+          fi
