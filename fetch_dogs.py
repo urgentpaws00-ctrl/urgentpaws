@@ -143,6 +143,110 @@ LAAS_ALERT_BOARDS = [
     },
 ]
 
+CITY_FOSTER_LANDERS = [
+    {
+        "slug": "foster-dogs-in-los-angeles",
+        "city_name": "Los Angeles",
+        "region": "LA County",
+        "address": "East Valley, West Valley, West LA, South LA, Harbor & North Central (LAAS) + LA County DACC Centers",
+        "contact": "ani.newhope@lacity.org / DACCDowneyRescue@animalcare.lacounty.gov",
+        "foster_capable": True,
+        "intro": (
+            "Browse dogs available for foster in Los Angeles, CA right now. Covers urgent dogs across all 6 LA Animal Services "
+            "shelters (East Valley, West Valley, West LA, South LA, Harbor, North Central) and LA County DACC care centers "
+            "in Downey, Carson, and Baldwin Park. Many dogs only need a 2 to 4 week temporary foster home through an approved "
+            "LA 501(c)(3) rescue partner (such as Wags & Walks, MaeDay Rescue, or Angel City Pit Bulls) or LAAS's direct foster program."
+        ),
+        "filter_fn": lambda d: (d.get("region") or "") == "LA County",
+    },
+    {
+        "slug": "foster-dogs-in-oakland",
+        "city_name": "Oakland",
+        "region": "Bay Area",
+        "address": "Oakland Animal Services (OAS), 1101 29th Ave, Oakland, CA 94601",
+        "contact": "oasrescue@oaklandca.gov",
+        "foster_capable": True,
+        "intro": (
+            "Browse dogs available for foster in Oakland, CA right now. Synced every 3 hours with Oakland Animal Services (OAS) "
+            "at 1101 29th Ave. Oakland residents can foster directly through OAS's in-house foster program for public-eligible "
+            "dogs, or partner with East Bay 501(c)(3) rescues like Rocket Dog Rescue and Underdog Animal Rescue to pull Rescue Only dogs."
+        ),
+        "filter_fn": lambda d: "oakland" in (d.get("shelter_slug") or "") or (d.get("city") or "").lower() == "oakland",
+    },
+    {
+        "slug": "foster-dogs-in-san-jose",
+        "city_name": "San Jose",
+        "region": "Bay Area",
+        "address": "San Jose Animal Care Center, 2750 Monterey Rd, San Jose, CA 95111",
+        "contact": "sjacrescue@sanjoseca.gov",
+        "foster_capable": True,
+        "intro": (
+            "Browse dogs available for foster in San Jose, CA right now. Updated every 3 hours directly from San Jose Animal Care "
+            "Center (2750 Monterey Rd) foster-priority and rescue-needed feeds. South Bay residents can foster directly through "
+            "SJ ACS or offer a 2 to 4 week decompression foster through Silicon Valley 501(c)(3) rescue partners."
+        ),
+        "filter_fn": lambda d: "san-jose" in (d.get("shelter_slug") or "") or (d.get("city") or "").lower() == "san jose",
+    },
+    {
+        "slug": "foster-dogs-in-san-francisco",
+        "city_name": "San Francisco",
+        "region": "Bay Area",
+        "address": "Serving San Francisco & Bay Area Regional Shelters (Oakland, San Jose, Contra Costa)",
+        "contact": "See individual Bay Area shelter rescue desks on each dog card",
+        "foster_capable": True,
+        "intro": (
+            "Browse dogs available for foster near San Francisco, CA right now. While SF ACC rarely euthanizes for space, "
+            "nearby Bay Area municipal shelters in Oakland (15 minutes across the Bay Bridge), Contra Costa, and San Jose "
+            "urgently need San Francisco foster homes—either directly through those shelters or via SF-based rescues like "
+            "Family Dog Rescue, Muttville Senior Dog Rescue, and Rocket Dog Rescue."
+        ),
+        "filter_fn": lambda d: (d.get("region") or "") == "Bay Area",
+    },
+    {
+        "slug": "foster-dogs-in-riverside",
+        "city_name": "Riverside",
+        "region": "Inland Empire",
+        "address": "Riverside County Dept. of Animal Services — 6851 Van Buren Blvd, Jurupa Valley, CA 92509",
+        "contact": "transfer@rivco.org",
+        "foster_capable": True,
+        "intro": (
+            "Browse dogs available for foster in Riverside, CA right now. Tracks urgent and at-risk dogs at Riverside County "
+            "Department of Animal Services (Jurupa Valley and San Jacinto campuses). Inland Empire residents can foster directly "
+            "through Riverside County's foster program or sponsor a 2 to 4 week foster hold with a SoCal 501(c)(3) rescue."
+        ),
+        "filter_fn": lambda d: "riverside" in (d.get("shelter_slug") or "") or (d.get("county") or "").lower() == "riverside",
+    },
+    {
+        "slug": "foster-dogs-in-san-bernardino",
+        "city_name": "San Bernardino",
+        "region": "Inland Empire",
+        "address": "Devore Animal Shelter (19777 Shelter Way) & San Bernardino City Shelter (333 Chandler Pl)",
+        "contact": "SBAC.Rescue@dph.sbcounty.gov / SBRescue@sbcity.org",
+        "foster_capable": False,
+        "intro": (
+            "Browse dogs available for foster in San Bernardino, CA right now. Combines urgent red-list and deadline dogs from "
+            "Devore Animal Shelter and San Bernardino City Animal Shelter. Because most urgent Devore and SB City dogs are "
+            "Rescue Pull Only, offering a 2 to 4 week temporary foster home through an approved 501(c)(3) rescue is the fastest "
+            "way for local residents to save a dog before its placement deadline."
+        ),
+        "filter_fn": lambda d: (d.get("county") or "").lower() == "san bernardino",
+    },
+    {
+        "slug": "foster-dogs-in-modesto",
+        "city_name": "Modesto",
+        "region": "Central Valley & NorCal",
+        "address": "Stanislaus Animal Services Agency, 3647 Cornucopia Way, Modesto, CA 95358",
+        "contact": "rescue@stancounty.com",
+        "foster_capable": True,
+        "intro": (
+            "Browse dogs available for foster in Modesto, CA right now. Tracks Stanislaus Animal Services Agency (3647 Cornucopia Way) "
+            "Red Status and Final Call dogs facing Tuesday COB / Wednesday 6:30 AM deadlines. Central Valley and Bay Area fosters "
+            "can adopt/foster eligible dogs directly or partner with a NorCal 501(c)(3) rescue for Rescue Only placements."
+        ),
+        "filter_fn": lambda d: "stanislaus" in (d.get("shelter_slug") or "") or (d.get("city") or "").lower() == "modesto",
+    },
+]
+
 PROGRAMMATIC_SEO_LANDERS = [
     {
         "slug": "emergency-dog-foster-california",
@@ -1470,7 +1574,6 @@ def scrape_lacounty_dacc(page, cfg: dict, now_iso: str) -> list[dict]:
     )
 
     def resolve_dacc_photo(item: dict | None, dom_imgs: list[str] | None = None) -> str:
-        # DACC JSON explicitly reports imageCount; 0 means only the 040-pets placeholder exists
         if item is not None:
             try:
                 if int(item.get("imageCount") or 0) <= 0:
@@ -1505,7 +1608,6 @@ def scrape_lacounty_dacc(page, cfg: dict, now_iso: str) -> list[dict]:
             return f"https://animalcare.lacounty.gov/{raw.lstrip('/')}"
         return ""
 
-    # Start on homepage to clear Incapsula JS challenge, then follow "View Our Animals"
     animal_search_url = ""
     try:
         page.goto("https://animalcare.lacounty.gov/", wait_until="domcontentloaded", timeout=25000)
@@ -1555,7 +1657,6 @@ def scrape_lacounty_dacc(page, cfg: dict, now_iso: str) -> list[dict]:
             page.goto(target_search_url, wait_until="domcontentloaded", timeout=25000)
             page.wait_for_timeout(1500)
 
-            # Only capture XHRs triggered by our filtered search submission (ignore initial unfiltered load)
             accept_responses = True
             for frame in page.frames:
                 try:
@@ -1673,7 +1774,6 @@ def scrape_lacounty_dacc(page, cfg: dict, now_iso: str) -> list[dict]:
             if NON_DOG_PATTERN.search(breed):
                 continue
 
-            # Verify record actually belongs to the requested Rescue Only / AP-KHOA status
             status_blob = " ".join(
                 str(item.get(k) or "")
                 for k in ("kennelStat", "kennelSubStat", "rescueOnly", "medicalStat", "outcomeType")
@@ -1730,7 +1830,6 @@ def scrape_lacounty_dacc(page, cfg: dict, now_iso: str) -> list[dict]:
                 "_image_count": int(item.get("imageCount") or 0),
             })
 
-    # Only check detail pages for dogs where DACC reports imageCount > 0
     missing_with_images = [d["animal_id"] for d in results if not d.get("photo_url") and d.get("_image_count", 0) > 0]
     if missing_with_images:
         base_search = target_search_url.split("?")[0]
@@ -1870,6 +1969,10 @@ def sync_static_page_navs(shelters: list[dict] | None = None) -> None:
 
     unified_footer = ""
     if shelters:
+        city_links_html = "\n              ".join(
+            f'<a href="{html.escape(c["slug"])}" class="hover:text-neutral-950 underline">Foster Dogs in {html.escape(c["city_name"])}</a>'
+            for c in CITY_FOSTER_LANDERS
+        )
         shelter_links_html = "\n              ".join(
             f'<a href="{html.escape(cfg["slug"])}" class="hover:text-neutral-950 underline truncate">{html.escape(cfg["name"])}</a>'
             for cfg in shelters
@@ -1882,7 +1985,7 @@ def sync_static_page_navs(shelters: list[dict] | None = None) -> None:
     <div class="w-full px-4 sm:px-6 lg:px-8 py-4 space-y-3 text-xs text-neutral-500">
       <details class="group border-b border-neutral-200 pb-3">
         <summary class="flex items-center justify-between cursor-pointer list-none font-semibold text-neutral-700 hover:text-neutral-950 select-none">
-          <span>Browse Urgent Dogs by Shelter &amp; Category</span>
+          <span>Browse Urgent Dogs by City, Shelter &amp; Category</span>
           <svg class="w-4 h-4 text-neutral-500 transition-transform group-open:rotate-180" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
             <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd" />
           </svg>
@@ -1890,6 +1993,12 @@ def sync_static_page_navs(shelters: list[dict] | None = None) -> None:
 
         <nav aria-label="Shelter Urgent Lists" class="pt-3 space-y-3">
           <div>
+            <p class="text-[11px] font-semibold uppercase tracking-wider text-neutral-400 mb-1.5">Foster Dogs by City</p>
+            <div class="flex flex-wrap gap-x-4 gap-y-1.5 text-neutral-600">
+              {city_links_html}
+            </div>
+          </div>
+          <div class="pt-2 border-t border-neutral-100">
             <p class="text-[11px] font-semibold uppercase tracking-wider text-neutral-400 mb-1.5">By Shelter</p>
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-x-4 gap-y-1.5 text-neutral-600">
               {shelter_links_html}
@@ -1910,7 +2019,7 @@ def sync_static_page_navs(shelters: list[dict] | None = None) -> None:
           <a href="./" class="hover:text-neutral-900">Home</a>
           <a href="about-urgent-paws" class="hover:text-neutral-900">About</a>
           <a href="for-shelters" class="hover:text-neutral-900">For Shelters</a>
-          <a href="blog" class="hover:text-neutral-900">Guide</a>
+          <a href="guide" class="hover:text-neutral-900">Guide</a>
           <a href="contact-us" class="hover:text-neutral-900">Contact Us</a>
         </div>
       </div>
@@ -1959,75 +2068,74 @@ def sync_static_page_navs(shelters: list[dict] | None = None) -> None:
                 f.write(updated)
 
 
-def build_seo_faqs(page_name: str, contact: str, address: str, foster_capable: bool) -> list[tuple[str, str]]:
-    """Generates shelter- and intent-specific Q&As for visible content and FAQPage JSON-LD."""
-    foster_answer = (
-        f"Yes. {page_name} lists foster-eligible at-risk dogs alongside rescue-only cases. "
-        "Include the dog's Animal ID (e.g., A123456) when contacting the foster or rescue desk so staff can check availability before a deadline."
-        if foster_capable
-        else f"Many urgent dogs on {page_name}'s board are restricted to approved 501(c)(3) rescue partners (Rescue Pull Only). "
-        "Individuals who want to foster can apply to foster through a local 501(c)(3) rescue partner and share the dog's Animal ID so the rescue can place a pull hold."
-    )
+def build_seo_faqs(
+    page_name: str,
+    contact: str,
+    address: str,
+    foster_capable: bool,
+    city_name: str = "",
+) -> list[tuple[str, str]]:
+    """Generates city-, shelter-, and intent-specific Q&As for visible content and FAQPage JSON-LD."""
+    if city_name:
+        foster_q = f"How do I foster a dog in {city_name}, CA right now?"
+        foster_a = (
+            f"Browse the active {city_name} urgent listings above and note the dog's Animal ID (e.g., A123456). "
+            f"If the card allows direct public foster, contact the shelter desk ({contact or 'listed on the dog card'}) immediately. "
+            f"If the dog is marked Rescue Pull Only, apply to foster with a local {city_name} 501(c)(3) rescue partner and share the Animal ID so they can place a pull hold."
+        )
+        cost_q = f"Does it cost money to foster a shelter dog in {city_name}?"
+        cost_a = (
+            f"No. Approved 501(c)(3) rescues and municipal shelter foster programs in {city_name} cover approved veterinary care "
+            "and typically supply food, crates, and leashes while you provide a safe temporary home for 2 to 4 weeks."
+        )
+    else:
+        foster_q = f"Can the public adopt or foster urgent dogs from {page_name}?"
+        foster_a = (
+            f"Yes. {page_name} lists foster-eligible at-risk dogs alongside rescue-only cases. "
+            "Include the dog's Animal ID (e.g., A123456) when contacting the foster or rescue desk so staff can check availability before a deadline."
+            if foster_capable
+            else f"Many urgent dogs on {page_name}'s board are restricted to approved 501(c)(3) rescue partners (Rescue Pull Only). "
+            "Individuals who want to foster can apply to foster through a local 501(c)(3) rescue partner and share the dog's Animal ID so the rescue can place a pull hold."
+        )
+        cost_q = f"How do 501(c)(3) rescues pull an urgent dog from {page_name}?"
+        cost_a = (
+            f"Email the shelter's rescue coordinator ({contact or 'listed on the official shelter card'}) with your 501(c)(3) rescue "
+            "organization name, puller contact details, and the dog's exact Animal ID (A#). Always verify pickup windows before sending transport."
+        )
+
     return [
-        (
-            f"How do 501(c)(3) rescues pull an urgent dog from {page_name}?",
-            f"Email the shelter's rescue coordinator ({contact or 'listed on the official shelter card'}) with your 501(c)(3) rescue organization name, puller contact details, and the dog's exact Animal ID (A#). Always verify pickup windows before sending transport.",
-        ),
-        (
-            f"Can the public adopt or foster urgent dogs from {page_name}?",
-            foster_answer,
-        ),
+        (foster_q, foster_a),
+        (cost_q, cost_a),
         (
             f"How often is this {page_name} urgent dog tracker updated?",
-            f"UrgentPaws syncs directly with {page_name}'s public feed every 3 hours and automatically removes dogs whose deadlines have passed or that have been marked adopted or rescued. Shelter location: {address or 'California'}.",
+            f"UrgentPaws syncs directly with {page_name}'s public feed every 3 hours and automatically removes dogs whose deadlines have passed or that have been marked adopted or rescued. Location: {address or 'California'}.",
         ),
     ]
 
 
-def render_directory_html(
-    *,
-    page_url: str,
-    title: str,
-    meta_desc: str,
-    h1: str,
-    breadcrumb_label: str,
-    intro: str,
-    address: str,
-    contact: str,
-    foster_capable: bool,
-    dogs: list[dict],
-    footer_shelter_links: str,
-    footer_intent_links: str,
-    checked_label: str,
-    now_iso: str,
-) -> str:
-    cards_html = []
-    ld_items = []
+def _render_dog_card_html(dog: dict, fallback_label: str) -> str:
+    d_name = html.escape(dog.get("name") or f"Dog {dog.get('animal_id', '')}")
+    d_id = html.escape(dog.get("animal_id") or "")
+    d_breed = html.escape(dog.get("breed") or "Mixed Breed")
+    d_age = html.escape(dog.get("age") or "")
+    d_size = html.escape(dog.get("size") or "")
+    d_badge = html.escape(dog.get("deadline_or_urgency") or "Urgent")
+    d_needs = html.escape(dog.get("needs_type") or "")
+    d_shelter = html.escape(dog.get("shelter") or fallback_label)
+    d_note = html.escape(dog.get("transport_note") or "")
+    d_url = html.escape(dog.get("listing_url") or "https://www.urgentpaws.org")
+    d_photo = html.escape(dog.get("photo_url") or "")
 
-    for idx, dog in enumerate(dogs, start=1):
-        d_name = html.escape(dog.get("name") or f"Dog {dog.get('animal_id', '')}")
-        d_id = html.escape(dog.get("animal_id") or "")
-        d_breed = html.escape(dog.get("breed") or "Mixed Breed")
-        d_age = html.escape(dog.get("age") or "")
-        d_size = html.escape(dog.get("size") or "")
-        d_badge = html.escape(dog.get("deadline_or_urgency") or "Urgent")
-        d_needs = html.escape(dog.get("needs_type") or "")
-        d_shelter = html.escape(dog.get("shelter") or breadcrumb_label)
-        d_note = html.escape(dog.get("transport_note") or "")
-        d_url = html.escape(dog.get("listing_url") or "https://www.urgentpaws.org")
-        d_photo = html.escape(dog.get("photo_url") or "")
+    meta_bits = [bit for bit in [d_breed, d_age, d_size] if bit]
+    meta_str = " &bull; ".join(meta_bits)
 
-        meta_bits = [bit for bit in [d_breed, d_age, d_size] if bit]
-        meta_str = " &bull; ".join(meta_bits)
+    img_tag = (
+        f'<img src="{d_photo}" alt="{d_name} ({d_id}) - {d_breed} urgent dog at {d_shelter}" loading="lazy">'
+        if d_photo
+        else '<div class="no-photo">Photo on Official Shelter Listing</div>'
+    )
 
-        img_tag = (
-            f'<img src="{d_photo}" alt="{d_name} ({d_id}) - {d_breed} urgent dog at {d_shelter}" loading="lazy">'
-            if d_photo
-            else '<div class="no-photo">Photo on Official Shelter Listing</div>'
-        )
-
-        cards_html.append(
-            f"""<article class="card">
+    return f"""<article class="card">
   <div class="card-media">
     {img_tag}
     <span class="badge">{d_badge}</span>
@@ -2044,27 +2152,59 @@ def render_directory_html(
     <a class="btn" href="{d_url}" target="_blank" rel="noopener noreferrer">View Official Shelter Listing &rarr;</a>
   </div>
 </article>"""
-        )
 
-        ld_items.append({
+
+def render_directory_html(
+    *,
+    page_url: str,
+    title: str,
+    meta_desc: str,
+    h1: str,
+    breadcrumb_label: str,
+    intro: str,
+    address: str,
+    contact: str,
+    foster_capable: bool,
+    dogs: list[dict],
+    fallback_dogs: list[dict] | None = None,
+    city_name: str = "",
+    footer_city_links: str = "",
+    footer_shelter_links: str = "",
+    footer_intent_links: str = "",
+    checked_label: str = "",
+    now_iso: str = "",
+) -> str:
+    cards_html = [_render_dog_card_html(dog, breadcrumb_label) for dog in dogs]
+    ld_items = [
+        {
             "@type": "ListItem",
             "position": idx,
             "name": f"{dog.get('name', 'Urgent Dog')} ({dog.get('animal_id', '')}) - {dog.get('breed', 'Dog')} - {dog.get('deadline_or_urgency', 'Urgent')}",
             "url": dog.get("listing_url") or page_url,
-        })
+        }
+        for idx, dog in enumerate(dogs, start=1)
+    ]
 
     if not cards_html:
+        nearby = (fallback_dogs or [])[:6]
+        nearby_grid = (
+            f'<h3 class="nearby-heading">Nearby California Urgent Dogs Needing Foster</h3>'
+            f'<section class="grid">{"".join(_render_dog_card_html(d, breadcrumb_label) for d in nearby)}</section>'
+            if nearby
+            else ""
+        )
         cards_section = (
             '<div class="empty-state">'
-            '<h2>No Active Urgent Listings Right Now</h2>'
-            '<p>No dogs are currently posted on this urgent feed, or the shelter board is between updates. '
-            'Check back soon or <a href="/">browse all California shelters on UrgentPaws</a>.</p>'
+            f'<h2>0 Urgent Listings Posted in {html.escape(city_name or breadcrumb_label)} Right Now</h2>'
+            '<p>No urgent dogs are currently queued on this specific feed, or the shelter board is between 3-hour updates. '
+            'Check back soon or <a href="/">browse all active California shelter dogs</a>.</p>'
             '</div>'
+            f'{nearby_grid}'
         )
     else:
         cards_section = f'<section class="grid">{"".join(cards_html)}</section>'
 
-    faqs = build_seo_faqs(breadcrumb_label, contact, address, foster_capable)
+    faqs = build_seo_faqs(breadcrumb_label, contact, address, foster_capable, city_name=city_name)
     faq_html_blocks = "".join(
         f'<div class="faq-item"><h3>{html.escape(q)}</h3><p>{html.escape(a)}</p></div>'
         for q, a in faqs
@@ -2109,6 +2249,13 @@ def render_directory_html(
     meta_grid_html = (
         f'<div class="shelter-meta-grid">{"".join(meta_grid_items)}</div>'
         if meta_grid_items
+        else ""
+    )
+
+    city_dir_block = (
+        f'<p class="footer-subhead">Foster Dogs by City</p>'
+        f'<p class="footer-shelters-list">{footer_city_links}</p>'
+        if footer_city_links
         else ""
     )
 
@@ -2291,6 +2438,11 @@ def render_directory_html(
       color: var(--muted);
     }}
     .shelter-meta-grid strong {{ color: var(--text); }}
+    .nearby-heading {{
+      margin: 0 0 1rem;
+      font-size: 1.15rem;
+      font-weight: 800;
+    }}
     .grid {{
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
@@ -2382,9 +2534,9 @@ def render_directory_html(
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 12px;
-      padding: 2.25rem 1.5rem;
+      padding: 1.75rem 1.5rem;
       text-align: center;
-      margin-bottom: 2.5rem;
+      margin-bottom: 1.75rem;
     }}
     .empty-state h2 {{ margin: 0 0 0.4rem; font-size: 1.15rem; }}
     .empty-state p {{ margin: 0; color: var(--muted); font-size: 0.94rem; }}
@@ -2488,7 +2640,7 @@ def render_directory_html(
         <a href="/">Urgent Dogs</a>
         <a href="/about-urgent-paws">About</a>
         <a href="/for-shelters">For Shelters</a>
-        <a href="/blog">Guide</a>
+        <a href="/guide">Guide</a>
         <a href="/contact-us">Contact</a>
       </nav>
     </div>
@@ -2521,10 +2673,11 @@ def render_directory_html(
     <div class="wrap">
       <details class="footer-details">
         <summary>
-          <span>Browse Urgent Dogs by Shelter &amp; Category</span>
+          <span>Browse Urgent Dogs by City, Shelter &amp; Category</span>
           <span class="chevron" aria-hidden="true">&#9662;</span>
         </summary>
         <div class="footer-dir-body">
+          {city_dir_block}
           <p class="footer-subhead">By Shelter</p>
           <p class="footer-shelters-list">{footer_shelter_links}</p>
           <p class="footer-subhead">By Urgency, Foster Eligibility &amp; Breed</p>
@@ -2537,7 +2690,7 @@ def render_directory_html(
           <a href="/">Home</a>
           <a href="/about-urgent-paws">About</a>
           <a href="/for-shelters">For Shelters</a>
-          <a href="/blog">Guide</a>
+          <a href="/guide">Guide</a>
           <a href="/contact-us">Contact Us</a>
         </div>
       </div>
@@ -2580,7 +2733,7 @@ def render_directory_html(
 
 def generate_static_seo_pages(unique_dogs: list[dict], shelters: list[dict], now_iso: str) -> None:
     sync_static_page_navs(shelters)
-    print("Generating enriched shelter & intent SEO pages + sitemap.xml...", flush=True)
+    print("Generating enriched city, shelter & intent SEO pages + sitemap.xml...", flush=True)
     base_url = "https://www.urgentpaws.org"
     today_date = now_iso[:10]
 
@@ -2590,6 +2743,10 @@ def generate_static_seo_pages(unique_dogs: list[dict], shelters: list[dict], now
     except Exception:
         checked_label = now_iso
 
+    footer_city_links = " ".join(
+        f'<a href="/{c["slug"]}">Foster Dogs in {html.escape(c["city_name"])}</a>'
+        for c in CITY_FOSTER_LANDERS
+    )
     footer_shelter_links = " ".join(
         f'<a href="/{cfg["slug"]}">{html.escape(cfg["name"])}</a>'
         for cfg in shelters
@@ -2599,6 +2756,53 @@ def generate_static_seo_pages(unique_dogs: list[dict], shelters: list[dict], now
         for lander in PROGRAMMATIC_SEO_LANDERS
     )
 
+    # 1. City Foster Landers ("Dogs Available for Foster in [City]")
+    for city_cfg in CITY_FOSTER_LANDERS:
+        slug = city_cfg["slug"]
+        city_name = city_cfg["city_name"]
+        page_url = f"{base_url}/{slug}"
+        city_dogs = [d for d in unique_dogs if city_cfg["filter_fn"](d)]
+        nearby_dogs = [
+            d for d in unique_dogs
+            if d not in city_dogs and (d.get("region") or "") == city_cfg.get("region")
+        ] or [d for d in unique_dogs if d not in city_dogs]
+
+        sample_dogs = ", ".join(
+            f"{d.get('name')} ({d.get('animal_id')})"
+            for d in city_dogs[:3]
+            if d.get("name") and d.get("animal_id")
+        )
+        sample_clause = f" Currently available: {sample_dogs}." if sample_dogs else ""
+
+        city_title = f"Dogs Available for Foster in {city_name}, CA ({len(city_dogs)} Urgent Dogs) | UrgentPaws"
+        city_desc = (
+            f"Browse {len(city_dogs)} dogs available for foster in {city_name}, CA right now.{sample_clause} "
+            f"Offer a 2-4 week temporary foster home through a local 501(c)(3) rescue or municipal shelter."
+        )
+
+        page_html = render_directory_html(
+            page_url=page_url,
+            title=city_title,
+            meta_desc=city_desc,
+            h1=f"Dogs Available for Foster in {city_name}, CA",
+            breadcrumb_label=f"Foster Dogs in {city_name}",
+            intro=city_cfg["intro"],
+            address=city_cfg.get("address") or "",
+            contact=city_cfg.get("contact") or "",
+            foster_capable=bool(city_cfg.get("foster_capable")),
+            dogs=city_dogs,
+            fallback_dogs=nearby_dogs,
+            city_name=city_name,
+            footer_city_links=footer_city_links,
+            footer_shelter_links=footer_shelter_links,
+            footer_intent_links=footer_intent_links,
+            checked_label=checked_label,
+            now_iso=now_iso,
+        )
+        with open(f"{slug}.html", "w", encoding="utf-8") as f:
+            f.write(page_html)
+
+    # 2. Shelter Landers
     for cfg in shelters:
         slug = cfg["slug"]
         page_url = f"{base_url}/{slug}"
@@ -2607,6 +2811,7 @@ def generate_static_seo_pages(unique_dogs: list[dict], shelters: list[dict], now
             if d.get("shelter_slug") == slug
             or (not d.get("shelter_slug") and (d.get("county") or "").lower() == cfg["county"].lower())
         ]
+        nearby_dogs = [d for d in unique_dogs if d not in shelter_dogs]
 
         sample_dogs = ", ".join(
             f"{d.get('name')} ({d.get('animal_id')})"
@@ -2636,6 +2841,8 @@ def generate_static_seo_pages(unique_dogs: list[dict], shelters: list[dict], now
             contact=cfg.get("contact") or "",
             foster_capable=bool(cfg.get("foster_capable")),
             dogs=shelter_dogs,
+            fallback_dogs=nearby_dogs,
+            footer_city_links=footer_city_links,
             footer_shelter_links=footer_shelter_links,
             footer_intent_links=footer_intent_links,
             checked_label=checked_label,
@@ -2644,10 +2851,12 @@ def generate_static_seo_pages(unique_dogs: list[dict], shelters: list[dict], now
         with open(f"{slug}.html", "w", encoding="utf-8") as f:
             f.write(page_html)
 
+    # 3. Intent & Breed Landers
     for lander in PROGRAMMATIC_SEO_LANDERS:
         slug = lander["slug"]
         page_url = f"{base_url}/{slug}"
         matched_dogs = [d for d in unique_dogs if lander["filter_fn"](d)]
+        nearby_dogs = [d for d in unique_dogs if d not in matched_dogs]
         page_html = render_directory_html(
             page_url=page_url,
             title=lander["title"],
@@ -2659,6 +2868,8 @@ def generate_static_seo_pages(unique_dogs: list[dict], shelters: list[dict], now
             contact="See each dog's card for the direct shelter rescue/foster coordinator email",
             foster_capable="foster" in slug,
             dogs=matched_dogs,
+            fallback_dogs=nearby_dogs,
+            footer_city_links=footer_city_links,
             footer_shelter_links=footer_shelter_links,
             footer_intent_links=footer_intent_links,
             checked_label=checked_label,
@@ -2684,6 +2895,16 @@ def generate_static_seo_pages(unique_dogs: list[dict], shelters: list[dict], now
   </url>"""
         for path, freq, prio in static_pages
     ]
+
+    for city_cfg in CITY_FOSTER_LANDERS:
+        sitemap_urls.append(
+            f"""  <url>
+    <loc>{base_url}/{city_cfg["slug"]}</loc>
+    <lastmod>{today_date}</lastmod>
+    <changefreq>hourly</changefreq>
+    <priority>0.9</priority>
+  </url>"""
+        )
 
     for cfg in shelters:
         sitemap_urls.append(
@@ -2715,7 +2936,7 @@ def generate_static_seo_pages(unique_dogs: list[dict], shelters: list[dict], now
         f.write(sitemap_xml)
 
     print(
-        f"  Generated {len(shelters)} shelter pages + {len(PROGRAMMATIC_SEO_LANDERS)} intent SEO pages + sitemap.xml",
+        f"  Generated {len(CITY_FOSTER_LANDERS)} city foster pages + {len(shelters)} shelter pages + {len(PROGRAMMATIC_SEO_LANDERS)} intent SEO pages + sitemap.xml",
         flush=True,
     )
 
@@ -2816,7 +3037,6 @@ def main():
                     print(f"  API scraper error: {exc}", flush=True)
             api_pool.shutdown(wait=True)
 
-    # Preserve previous shelter records if a shelter wasn't targeted or returned 0
     active_slugs = {d.get("shelter_slug") for d in all_dogs if d.get("shelter_slug")}
     stale_dropped = 0
     for prev in previous_dogs:
