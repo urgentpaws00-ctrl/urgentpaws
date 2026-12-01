@@ -114,6 +114,7 @@ BROWSER_PORTAL_TYPES = {
     "laas_petharbor",
     "oc_rescuetrack",
     "lacounty_dacc",
+    "oakland_oas",
 }
 
 LAAS_ALERT_BOARDS = [
@@ -738,6 +739,177 @@ def scrape_stanislaus_red(page, cfg: dict, now_iso: str) -> list[dict]:
             "transport_note": clean_space(f"{days_str}. Must exit by Tue COB / Wed 6:30am if Final Call.") if is_final_call else days_str,
             "photo_url": item.get("img") or "",
             "listing_url": href,
+            "updated_at": now_iso,
+            "last_checked": now_iso,
+        })
+
+    print(f"  {cfg['name']} saved: {len(results)}", flush=True)
+    return results
+
+
+# ---------------------------------------------------------------------------
+# PORTAL 2A: OAKLAND ANIMAL SERVICES (OAS) - LIVE RESCUE NEEDED BOARD
+# ---------------------------------------------------------------------------
+def scrape_oakland_oas(page, cfg: dict, now_iso: str) -> list[dict]:
+    url = (
+        cfg.get("portal_config", {}).get("url")
+        or "https://www.oaklandanimalservices.org/rescue-needed/"
+    )
+    print(f"Scraping {cfg['name']} live Rescue Needed board ({url})...", flush=True)
+
+    try:
+        page.goto(url, wait_until="domcontentloaded", timeout=25000)
+        page.wait_for_timeout(3500)
+    except Exception as exc:
+        print(f"  OAS page load error: {exc}", flush=True)
+        return []
+
+    raw_cards: list[dict] = []
+    seen_keys: set[str] = set()
+
+    for frame in page.frames:
+        try:
+            cards = frame.evaluate(
+                """() => {
+                    const out = [];
+                    const containers = Array.from(
+                        document.querySelectorAll(
+                            ".gridResult, [class*='gridResult'], [class*='petCard'], .animal-card, .pet-card, li, article, .col-sm-3, .col-md-3"
+                        )
+                    );
+                    for (const el of containers) {
+                        const txt = (el.innerText || "").trim();
+                        if (txt.length < 12 || txt.length > 900) continue;
+                        if (!/\\b(?:lbs?|Male|Female|Young|Adult|Senior|Puppy)\\b/i.test(txt)) continue;
+
+                        const nested = Array.from(el.children).some(
+                            ch => /\\b(?:lbs?|Male|Female|Young|Adult|Senior|Puppy)\\b/i.test(ch.innerText || "") && ch.querySelector("img")
+                        );
+                        if (nested) continue;
+
+                        const img = el.querySelector("img");
+                        const a = el.querySelector("a[href]");
+                        const ribbon = el.querySelector("[class*='ribbon'], [class*='badge'], [class*='banner'], [class*='status'], [class*='tag']");
+                        const heading = el.querySelector("h1, h2, h3, h4, h5, strong, b, .name, [class*='name'], [class*='title']");
+
+                        out.push({
+                            text: txt,
+                            heading: heading ? (heading.innerText || "").trim() : "",
+                            ribbon: ribbon ? (ribbon.innerText || "").trim() : "",
+                            img: img ? (img.currentSrc || img.src || img.getAttribute("data-src") || "") : "",
+                            href: a ? (a.href || "") : ""
+                        });
+                    }
+                    return out;
+                }"""
+            )
+        except Exception:
+            continue
+
+        for c in cards or []:
+            key = (c.get("href") or "") + "|" + (c.get("text") or "")[:90]
+            if key not in seen_keys:
+                seen_keys.add(key)
+                raw_cards.append(c)
+
+    results: list[dict] = []
+    seen_ids: set[str] = set()
+
+    for idx, c in enumerate(raw_cards, start=1):
+        txt = c.get("text") or ""
+        href = c.get("href") or ""
+        if NON_DOG_PATTERN.search(txt) or RESCUED_PATTERN.search(txt):
+            continue
+
+        id_match = (
+            re.search(r"(?:animalId|animal_id|id|detailid)[=/](\d{6,9})\b", href, re.IGNORECASE)
+            or re.search(r"\b(\d{7,9})\b", href + " " + txt)
+        )
+        aid = id_match.group(1) if id_match else f"OAS-{idx}"
+        if aid in seen_ids:
+            continue
+        seen_ids.add(aid)
+
+        lines = [clean_space(ln) for ln in txt.splitlines() if clean_space(ln)]
+        ribbon_txt = clean_space(c.get("ribbon") or "")
+        heading_txt = clean_space(c.get("heading") or "")
+
+        name = ""
+        for cand in [heading_txt] + lines:
+            s = clean_space(cand)
+            if not s or len(s) < 2 or len(s) > 35:
+                continue
+            if re.fullmatch(r"(?:PRIORITY|URGENT|MORE INFO\.{0,3}|\d{1,2}/\d{1,2}/\d{2,4}|\d{6,9})", s, re.IGNORECASE):
+                continue
+            if re.search(r"\b(?:lbs?|Male|Female|Young|Adult|Senior|Puppy)\b", s, re.IGNORECASE):
+                continue
+            if NAME_NOISE_RE.match(s) or not is_clean_meta(s, 35):
+                continue
+            name = s.title() if s.isupper() else s
+            break
+
+        if not name:
+            name = f"OAS #{aid}"
+
+        meta_line = next(
+            (ln for ln in lines if re.search(r"\b(?:lbs?|Male|Female|Young|Adult|Senior|Puppy)\b", ln, re.IGNORECASE)),
+            "",
+        )
+        age = ""
+        size = ""
+        breed = ""
+        if meta_line:
+            parts = [clean_space(p) for p in meta_line.split(",") if clean_space(p)]
+            breed_parts = []
+            for p in parts:
+                if re.fullmatch(r"(?:Puppy|Young|Adult|Senior|\d+\s*(?:yrs?|years?|mos?|months?))", p, re.IGNORECASE):
+                    age = p
+                elif re.search(r"\b\d+(?:\.\d+)?\s*lbs?\b", p, re.IGNORECASE):
+                    size = p
+                elif re.fullmatch(r"(?:Male|Female|Neutered|Spayed)", p, re.IGNORECASE):
+                    continue
+                else:
+                    breed_parts.append(p)
+            breed = ", ".join(breed_parts).rstrip(".")
+
+        date_m = DATE_PATTERN.search(f"{ribbon_txt} {txt}")
+        if date_m:
+            deadline_str = f"{int(date_m.group(1))}/{int(date_m.group(2))}/{date_m.group(3)}"
+            badge = f"DEADLINE {deadline_str}"
+            urgency_type = f"OAS Euthanasia / Exit Deadline ({deadline_str})"
+        else:
+            badge = "OAS PRIORITY"
+            urgency_type = "OAS Priority Urgent Dog"
+
+        is_rescue_only = bool(RESCUE_ONLY_PATTERN.search(txt))
+        detail_url = (
+            href
+            if href.startswith("http") and "oaklandanimalservices.org" in href
+            else (
+                f"https://www.oaklandanimalservices.org/rescue-needed/animal?animalId={aid}"
+                if aid.isdigit()
+                else url
+            )
+        )
+
+        results.append({
+            "id": f"oas-{aid.lower()}",
+            "shelter_slug": cfg["slug"],
+            "animal_id": aid,
+            "name": name,
+            "breed": breed,
+            "shelter": cfg["name"],
+            "city": cfg["city"],
+            "county": cfg["county"],
+            "state": cfg["state"],
+            "size": size,
+            "age": age,
+            "urgency_type": urgency_type,
+            "deadline_or_urgency": badge,
+            "needs_type": "Rescue Pull Only" if is_rescue_only else "Rescue Pull, Foster, or Adopt",
+            "transport_note": meta_line[:140],
+            "photo_url": c.get("img") or "",
+            "listing_url": detail_url,
             "updated_at": now_iso,
             "last_checked": now_iso,
         })
@@ -2943,9 +3115,14 @@ def generate_static_seo_pages(unique_dogs: list[dict], shelters: list[dict], now
 
 def run_shelter_scraper(page, cfg: dict, now_iso: str) -> list[dict]:
     ptype = cfg.get("portal_type")
+    if ptype == "oakland_oas":
+        return scrape_oakland_oas(page, cfg, now_iso)
     if ptype == "stanislaus":
         return scrape_stanislaus_red(page, cfg, now_iso)
     if ptype == "rescuegroups":
+        if cfg.get("slug") == "oakland-animal-services":
+            api_dogs = fetch_rescuegroups(cfg, now_iso)
+            return api_dogs if api_dogs else scrape_oakland_oas(page, cfg, now_iso)
         return fetch_rescuegroups(cfg, now_iso)
     if ptype == "24petconnect":
         return scrape_24petconnect_shelter(page, cfg, now_iso)
@@ -2999,8 +3176,14 @@ def main():
     previous_dogs = load_previous_dogs()
     all_dogs = []
 
-    api_shelters = [s for s in selected_shelters if s.get("portal_type") not in BROWSER_PORTAL_TYPES]
-    browser_shelters = [s for s in selected_shelters if s.get("portal_type") in BROWSER_PORTAL_TYPES]
+    def uses_browser(s: dict) -> bool:
+        return (
+            s.get("portal_type") in BROWSER_PORTAL_TYPES
+            or s.get("slug") == "oakland-animal-services"
+        )
+
+    api_shelters = [s for s in selected_shelters if not uses_browser(s)]
+    browser_shelters = [s for s in selected_shelters if uses_browser(s)]
 
     browser = None
     page = None
