@@ -921,32 +921,74 @@ def scrape_oakland_oas(page, cfg: dict, now_iso: str) -> list[dict]:
 # ---------------------------------------------------------------------------
 # PORTAL 2: RESCUEGROUPS V5 API (e.g., OAS Org 5970)
 # ---------------------------------------------------------------------------
-def get_oas_urgent_target_ids() -> tuple[set[str], dict[str, str]]:
-    """Fetches the live OAS Rescue Needed page to get the exact urgent IDs and deadline ribbons."""
+def get_oas_urgent_targets(page=None) -> tuple[set[str], set[str], dict[str, str]]:
+    """Extracts urgent IDs, dog names, and deadline dates from OAS's Rescue Needed page."""
     url = "https://www.oaklandanimalservices.org/rescue-needed/"
-    try:
-        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            page_html = resp.read().decode("utf-8", errors="replace")
-    except Exception as exc:
-        print(f"  OAS Rescue Needed page fetch warning: {exc}", flush=True)
-        return set(), {}
+    chunks: list[str] = []
+    visible_lines: list[str] = []
 
-    # Capture all numeric ShelterBuddy/OAS animal IDs present on the Rescue Needed page
-    urgent_ids = set(re.findall(r"(?:animalId|detailid|animal_id|id)[=:\"'/]+(\d{6,9})\b", page_html, re.IGNORECASE))
+    if page is not None:
+        try:
+            page.goto(url, wait_until="domcontentloaded", timeout=25000)
+            page.wait_for_timeout(3500)
+            for frame in page.frames:
+                try:
+                    chunks.append(frame.content())
+                    txt = frame.evaluate("() => document.body ? document.body.innerText : ''")
+                    if txt:
+                        visible_lines.extend(clean_space(ln) for ln in txt.splitlines() if clean_space(ln))
+                except Exception:
+                    continue
+        except Exception as exc:
+            print(f"  OAS Playwright fetch warning: {exc}", flush=True)
+
+    if not chunks:
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                raw = resp.read().decode("utf-8", errors="replace")
+                chunks.append(raw)
+                plain = html.unescape(re.sub(r"<[^>]+>", "\n", raw))
+                visible_lines.extend(clean_space(ln) for ln in plain.splitlines() if clean_space(ln))
+        except Exception as exc:
+            print(f"  OAS HTTP fetch warning: {exc}", flush=True)
+            return set(), set(), {}
+
+    combined_html = "\n".join(chunks)
+
+    # 1. Collect all numeric IDs on the Rescue Needed page
+    urgent_ids = set(
+        re.findall(r"(?:animalId|detailid|animal_id|id)[=:\"'/]+(\d{6,9})\b", combined_html, re.IGNORECASE)
+    )
     if not urgent_ids:
-        urgent_ids = set(re.findall(r"\b(2\d{7})\b", page_html))
+        urgent_ids = set(re.findall(r"\b(2\d{7})\b", combined_html))
 
-    # Extract any explicit MM/DD/YYYY deadline dates associated with an animal card
-    deadlines_by_id: dict[str, str] = {}
-    for aid in urgent_ids:
-        m_ctx = re.search(rf".{{0,400}}\b{re.escape(aid)}\b.{{0,400}}", page_html, re.DOTALL)
+    # 2. Collect all dog names appearing right before metadata lines ("Young, 47 lbs, Female...")
+    urgent_names: set[str] = set()
+    for idx, ln in enumerate(visible_lines):
+        if re.search(r"\b(?:lbs?|Male|Female|Young|Adult|Senior|Puppy)\b", ln, re.IGNORECASE) and idx > 0:
+            cand = visible_lines[idx - 1].strip()
+            if (
+                2 <= len(cand) <= 35
+                and not re.fullmatch(r"(?:PRIORITY|URGENT|MORE INFO\.{0,3}|\d{1,2}/\d{1,2}/\d{2,4})", cand, re.IGNORECASE)
+                and not NAME_NOISE_RE.match(cand)
+            ):
+                urgent_names.add(cand.lower())
+
+    # 3. Map explicit MM/DD/YYYY deadline dates by ID or dog name
+    deadlines_by_key: dict[str, str] = {}
+    for key in list(urgent_ids) + list(urgent_names):
+        m_ctx = re.search(rf".{{0,450}}\b{re.escape(key)}\b.{{0,450}}", combined_html, re.IGNORECASE | re.DOTALL)
         if m_ctx:
             m_date = DATE_PATTERN.search(m_ctx.group(0))
             if m_date:
-                deadlines_by_id[aid] = f"{int(m_date.group(1))}/{int(m_date.group(2))}/{m_date.group(3)}"
+                deadlines_by_key[key.lower()] = f"{int(m_date.group(1))}/{int(m_date.group(2))}/{m_date.group(3)}"
 
-    return urgent_ids, deadlines_by_id
+    print(
+        f"  OAS Rescue Needed targets -> IDs: {len(urgent_ids)}, Names: {sorted(urgent_names)}",
+        flush=True,
+    )
+    return urgent_ids, urgent_names, deadlines_by_key
 
 
 def fetch_rescuegroups(cfg: dict, now_iso: str) -> list[dict]:
