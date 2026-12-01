@@ -75,7 +75,6 @@ def has_real_photo(dog: dict) -> bool:
                 return False
             data = resp.read()
 
-        # PetHarbor / 24PetConnect "No Image Available" PNG/GIF placeholders are tiny and low-entropy
         if len(data) < 4500:
             _VALID_PHOTO_CACHE[photo_url] = False
             return False
@@ -111,7 +110,6 @@ def is_listing_still_active(dog: dict) -> bool:
                 return False
         return True
     except Exception:
-        # Don't drop a dog on transient shelter portal timeouts (e.g., Incapsula)
         return True
 
 
@@ -140,7 +138,6 @@ def parse_deadline_days_away(dog: dict) -> int | None:
 
     today_pt = datetime.now(PT_TZ).date()
 
-    # 1. Match explicit MM/DD/YYYY or MM/DD/YY
     m = re.search(r"\b(\d{1,2})/(\d{1,2})/(\d{2,4})\b", text)
     if m:
         month, day, year = int(m.group(1)), int(m.group(2)), int(m.group(3))
@@ -151,7 +148,6 @@ def parse_deadline_days_away(dog: dict) -> int | None:
         except ValueError:
             pass
 
-    # 2. Match ISO YYYY-MM-DD
     m_iso = re.search(r"\b(20\d{2})-(\d{1,2})-(\d{1,2})\b", text)
     if m_iso:
         try:
@@ -160,7 +156,6 @@ def parse_deadline_days_away(dog: dict) -> int | None:
         except ValueError:
             pass
 
-    # 3. Match DEADLINE/DUE/EXIT/BY MM/DD without year
     m_short = re.search(r"\b(?:DEADLINE|DUE|EXIT|BY|BEFORE)\s+(\d{1,2})/(\d{1,2})\b", text, re.IGNORECASE)
     if m_short:
         month, day = int(m_short.group(1)), int(m_short.group(2))
@@ -256,7 +251,11 @@ def load_dogs_by_ids(target_ids: list[str]) -> list[dict]:
     return matched
 
 
-def select_reel_dogs(count: int = 5, exclude_ids: set[str] | None = None) -> list[dict]:
+def select_reel_dogs(
+    count: int = 5,
+    exclude_ids: set[str] | None = None,
+    save_history: bool = True,
+) -> list[dict]:
     if not os.path.exists("dogs.json"):
         raise FileNotFoundError("dogs.json not found. Run fetch_dogs.py first.")
 
@@ -323,7 +322,6 @@ def select_reel_dogs(count: int = 5, exclude_ids: set[str] | None = None) -> lis
 
     pool.sort(key=rank_key)
 
-    # Validate photos and live shelter listings on top candidates only
     verified_pool: list[dict] = []
     for d, _ in pool:
         if len(verified_pool) >= count * 3:
@@ -334,7 +332,6 @@ def select_reel_dogs(count: int = 5, exclude_ids: set[str] | None = None) -> lis
             continue
         verified_pool.append(d)
 
-    # Fallback if strict photo verification filtered too aggressively
     if len(verified_pool) < count:
         seen = {id(x) for x in verified_pool}
         for d, _ in pool:
@@ -343,7 +340,6 @@ def select_reel_dogs(count: int = 5, exclude_ids: set[str] | None = None) -> lis
             if len(verified_pool) >= count:
                 break
 
-    # Spread across distinct shelters first
     chosen: list[dict] = []
     used_shelters_in_batch: set[str] = set()
     remainder: list[dict] = []
@@ -363,7 +359,8 @@ def select_reel_dogs(count: int = 5, exclude_ids: set[str] | None = None) -> lis
             break
         chosen.append(d)
 
-    save_history_batch(chosen)
+    if save_history:
+        save_history_batch(chosen)
     return chosen
 
 
@@ -884,8 +881,6 @@ def write_caption(dogs: list[dict]) -> None:
 
     caption_text = "\n".join(lines) + "\n"
     with open("reel_caption.txt", "w", encoding="utf-8") as f:
-        f.write(caption_text)
-    with open("carousel_caption.txt", "w", encoding="utf-8") as f:
         f.write(caption_text)
 
 
