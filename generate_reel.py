@@ -1,9 +1,12 @@
+import argparse
+import hashlib
 import html
 import json
 import os
 import re
 import subprocess
 import tempfile
+import urllib.request
 from datetime import datetime
 from zoneinfo import ZoneInfo
 from playwright.sync_api import sync_playwright
@@ -31,6 +34,85 @@ EXPIRED_STATUS_KEYWORDS = (
     "SAFE",
     "NO LONGER AVAILABLE",
 )
+
+PLACEHOLDER_URL_KEYWORDS = (
+    "no_image",
+    "no-image",
+    "noimage",
+    "placeholder",
+    "default_dog",
+    "default-pet",
+    "not_available",
+    "coming_soon",
+)
+
+# Add MD5 hashes of any shelter "No Image Available" graphics if encountered
+KNOWN_PLACEHOLDER_HASHES: set[str] = set()
+_VALID_PHOTO_CACHE: dict[str, bool] = {}
+
+
+def has_real_photo(dog: dict) -> bool:
+    """Verifies photo_url exists, loads cleanly, and isn't a tiny/gray shelter placeholder graphic."""
+    photo_url = (dog.get("photo_url") or "").strip()
+    if not photo_url.startswith("http"):
+        return False
+
+    lower_url = photo_url.lower()
+    if any(kw in lower_url for kw in PLACEHOLDER_URL_KEYWORDS):
+        return False
+
+    if photo_url in _VALID_PHOTO_CACHE:
+        return _VALID_PHOTO_CACHE[photo_url]
+
+    try:
+        req = urllib.request.Request(
+            photo_url,
+            headers={"User-Agent": "Mozilla/5.0 (compatible; UrgentPawsBot/1.0)"},
+        )
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            if resp.status != 200:
+                _VALID_PHOTO_CACHE[photo_url] = False
+                return False
+            data = resp.read()
+
+        # PetHarbor / 24PetConnect "No Image Available" PNG/GIF placeholders are tiny and low-entropy
+        if len(data) < 4500:
+            _VALID_PHOTO_CACHE[photo_url] = False
+            return False
+
+        img_hash = hashlib.md5(data).hexdigest()
+        if img_hash in KNOWN_PLACEHOLDER_HASHES:
+            _VALID_PHOTO_CACHE[photo_url] = False
+            return False
+
+        _VALID_PHOTO_CACHE[photo_url] = True
+        return True
+    except Exception:
+        _VALID_PHOTO_CACHE[photo_url] = False
+        return False
+
+
+def is_listing_still_active(dog: dict) -> bool:
+    """Checks shelter_url (when present) to ensure the dog wasn't pulled/adopted since last scrape."""
+    shelter_url = (dog.get("shelter_url") or dog.get("url") or "").strip()
+    if not shelter_url.startswith("http"):
+        return True
+
+    try:
+        req = urllib.request.Request(
+            shelter_url,
+            headers={"User-Agent": "Mozilla/5.0 (compatible; UrgentPawsBot/1.0)"},
+        )
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            if resp.status != 200:
+                return False
+            body = resp.read(65536).decode("utf-8", errors="ignore").lower()
+            if any(phrase in body for phrase in ("no longer available", "animal not found", "pet not found")):
+                return False
+        return True
+    except Exception:
+        # Don't drop a dog on transient shelter portal timeouts (e.g., Incapsula)
+        return True
 
 
 def extract_display_name(dog: dict) -> tuple[str, bool]:
@@ -156,7 +238,25 @@ def clean_shelter_label(shelter: str, city: str, aid: str = "") -> str:
     return s
 
 
-def select_reel_dogs(count: int = 5) -> list[dict]:
+def load_dogs_by_ids(target_ids: list[str]) -> list[dict]:
+    if not os.path.exists("dogs.json"):
+        raise FileNotFoundError("dogs.json not found. Run fetch_dogs.py first.")
+    with open("dogs.json", "r", encoding="utf-8") as f:
+        all_dogs = json.load(f)
+
+    by_id = {(d.get("id") or "").lower().strip(): d for d in all_dogs}
+    by_aid = {(d.get("animal_id") or "").lower().strip(): d for d in all_dogs}
+
+    matched: list[dict] = []
+    for tid in target_ids:
+        key = tid.lower().strip().lstrip("#")
+        dog = by_id.get(key) or by_aid.get(key) or by_aid.get(key.split("-")[-1])
+        if dog:
+            matched.append(dog)
+    return matched
+
+
+def select_reel_dogs(count: int = 5, exclude_ids: set[str] | None = None) -> list[dict]:
     if not os.path.exists("dogs.json"):
         raise FileNotFoundError("dogs.json not found. Run fetch_dogs.py first.")
 
@@ -169,9 +269,15 @@ def select_reel_dogs(count: int = 5) -> list[dict]:
     hist = load_history()
     recently_featured = set(hist["dog_ids"])
     recent_shelters = set(hist["shelters"][-5:])
+    excluded = {x.lower().strip() for x in (exclude_ids or set())}
 
     pool: list[tuple[dict, int | None]] = []
     for d in dogs:
+        uid = (d.get("id") or "").lower().strip()
+        aid = (d.get("animal_id") or "").lower().strip()
+        if uid in excluded or aid in excluded:
+            continue
+
         days_away = parse_deadline_days_away(d)
         if is_deadline_expired(d, days_away):
             continue
@@ -184,7 +290,7 @@ def select_reel_dogs(count: int = 5) -> list[dict]:
         d, days_away = item
         dog_uid = d.get("id") or d.get("animal_id") or ""
         already_used = 1 if dog_uid in recently_featured else 0
-        has_photo = 0 if (d.get("photo_url") or "").startswith("http") else 1
+        has_url = 0 if (d.get("photo_url") or "").startswith("http") else 1
         shelter_key = (d.get("shelter") or "").strip().lower()
         recent_shelter_penalty = 1 if shelter_key in recent_shelters else 0
         _, is_fallback_name = extract_display_name(d)
@@ -208,7 +314,7 @@ def select_reel_dogs(count: int = 5) -> list[dict]:
 
         return (
             already_used,
-            has_photo,
+            has_url,
             urgency_bucket,
             recent_shelter_penalty,
             has_real_name,
@@ -217,12 +323,32 @@ def select_reel_dogs(count: int = 5) -> list[dict]:
 
     pool.sort(key=rank_key)
 
+    # Validate photos and live shelter listings on top candidates only
+    verified_pool: list[dict] = []
+    for d, _ in pool:
+        if len(verified_pool) >= count * 3:
+            break
+        if not has_real_photo(d):
+            continue
+        if not is_listing_still_active(d):
+            continue
+        verified_pool.append(d)
+
+    # Fallback if strict photo verification filtered too aggressively
+    if len(verified_pool) < count:
+        seen = {id(x) for x in verified_pool}
+        for d, _ in pool:
+            if id(d) not in seen and (d.get("photo_url") or "").startswith("http"):
+                verified_pool.append(d)
+            if len(verified_pool) >= count:
+                break
+
     # Spread across distinct shelters first
     chosen: list[dict] = []
     used_shelters_in_batch: set[str] = set()
     remainder: list[dict] = []
 
-    for d, _ in pool:
+    for d in verified_pool:
         if len(chosen) >= count:
             break
         s_key = (d.get("shelter") or "").strip().lower()
@@ -836,7 +962,25 @@ def generate_slideshow_video(dogs: list[dict], out_mp4: str = "latest_reel.mp4")
 
 
 def main() -> None:
-    dogs = select_reel_dogs(count=5)
+    parser = argparse.ArgumentParser(description="Generate 9:16 UrgentPaws Reel MP4 and caption")
+    parser.add_argument(
+        "--ids",
+        default="",
+        help="Optional comma-separated dog IDs (e.g. stanislaus-a615933,sj-acs-a1417398)",
+    )
+    args = parser.parse_args()
+
+    if args.ids.strip():
+        requested = [x.strip() for x in args.ids.split(",") if x.strip()]
+        dogs = load_dogs_by_ids(requested)
+        if len(dogs) < 5:
+            existing = {d.get("id") or d.get("animal_id") or "" for d in dogs}
+            dogs.extend(select_reel_dogs(count=5 - len(dogs), exclude_ids=existing))
+        else:
+            save_history_batch(dogs)
+    else:
+        dogs = select_reel_dogs(count=5)
+
     generate_slideshow_video(dogs, out_mp4="latest_reel.mp4")
     write_caption(dogs)
     names = [extract_display_name(d)[0] for d in dogs]
