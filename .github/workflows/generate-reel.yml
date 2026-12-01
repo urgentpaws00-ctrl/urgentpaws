@@ -75,10 +75,10 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add latest_reel.mp4 reel_caption.txt reel_history.json
+          git add -f latest_reel.mp4 reel_caption.txt reel_history.json
           if ! git diff --cached --quiet; then
             git commit -m "Auto-generate UrgentPaws vertical Reel"
             git checkout -- .
-            git pull --rebase origin main
+            git pull --rebase --autostash origin main
             git push
           fi
