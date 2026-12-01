@@ -922,28 +922,40 @@ def scrape_oakland_oas(page, cfg: dict, now_iso: str) -> list[dict]:
 # PORTAL 2: RESCUEGROUPS V5 API (e.g., OAS Org 5970)
 # ---------------------------------------------------------------------------
 def get_oas_urgent_targets(page=None) -> tuple[set[str], set[str], dict[str, str]]:
-    """Extracts urgent IDs, dog names, and deadline dates from OAS's Rescue Needed page."""
+    """Extracts urgent IDs, dog names, and deadline dates from OAS's Rescue Needed page & embedded iframe."""
     url = "https://www.oaklandanimalservices.org/rescue-needed/"
     chunks: list[str] = []
     visible_lines: list[str] = []
 
     if page is not None:
         try:
-            page.goto(url, wait_until="domcontentloaded", timeout=25000)
-            try:
-                page.wait_for_selector("text=/More Info/i", timeout=10000)
-            except Exception:
-                for frame in page.frames:
-                    if frame != page.main_frame:
-                        try:
-                            frame.wait_for_selector("text=/More Info/i", timeout=5000)
-                            break
-                        except Exception:
-                            continue
+            page.goto(url, wait_until="networkidle", timeout=30000)
+            page.wait_for_timeout(4000)
+
+            # Collect content from main page + all attached iframes
             for frame in page.frames:
                 try:
-                    chunks.append(frame.content())
+                    c_html = frame.content()
+                    if c_html:
+                        chunks.append(c_html)
                     txt = frame.evaluate("() => document.body ? document.body.innerText : ''")
+                    if txt:
+                        visible_lines.extend(clean_space(ln) for ln in txt.splitlines() if clean_space(ln))
+                except Exception:
+                    continue
+
+            # If embedded ShelterBuddy/PetPlace iframe src exists, visit it directly to guarantee full DOM access
+            iframe_srcs = page.evaluate(
+                """() => Array.from(document.querySelectorAll('iframe[src]'))
+                    .map(f => f.src)
+                    .filter(s => s && !s.startsWith('about:') && !s.includes('googletagmanager') && !s.includes('doubleclick'))"""
+            )
+            for iframe_url in iframe_srcs or []:
+                try:
+                    page.goto(iframe_url, wait_until="networkidle", timeout=20000)
+                    page.wait_for_timeout(2500)
+                    chunks.append(page.content())
+                    txt = page.evaluate("() => document.body ? document.body.innerText : ''")
                     if txt:
                         visible_lines.extend(clean_space(ln) for ln in txt.splitlines() if clean_space(ln))
                 except Exception:
@@ -951,21 +963,9 @@ def get_oas_urgent_targets(page=None) -> tuple[set[str], set[str], dict[str, str
         except Exception as exc:
             print(f"  OAS Playwright fetch warning: {exc}", flush=True)
 
-    if not chunks:
-        try:
-            req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-            with urllib.request.urlopen(req, timeout=15) as resp:
-                raw = resp.read().decode("utf-8", errors="replace")
-                chunks.append(raw)
-                plain = html.unescape(re.sub(r"<[^>]+>", "\n", raw))
-                visible_lines.extend(clean_space(ln) for ln in plain.splitlines() if clean_space(ln))
-        except Exception as exc:
-            print(f"  OAS HTTP fetch warning: {exc}", flush=True)
-            return set(), set(), {}
-
     combined_html = "\n".join(chunks)
 
-    # 1. Collect all numeric IDs on the Rescue Needed page
+    # 1. Collect all 7- to 8-digit OAS/ShelterBuddy Animal IDs
     urgent_ids = set(
         re.findall(r"(?:animalId|detailid|animal_id|id)[=:\"'/]+(\d{6,9})\b", combined_html, re.IGNORECASE)
     )
@@ -994,11 +994,10 @@ def get_oas_urgent_targets(page=None) -> tuple[set[str], set[str], dict[str, str
                 deadlines_by_key[key.lower()] = f"{int(m_date.group(1))}/{int(m_date.group(2))}/{m_date.group(3)}"
 
     print(
-        f"  OAS Rescue Needed targets -> IDs: {len(urgent_ids)}, Names: {sorted(urgent_names)}",
+        f"  OAS Rescue Needed targets -> IDs: {sorted(urgent_ids)}, Names: {sorted(urgent_names)}",
         flush=True,
     )
     return urgent_ids, urgent_names, deadlines_by_key
-
 
 def fetch_rescuegroups(cfg: dict, now_iso: str, page=None) -> list[dict]:
     org_id = str(cfg["portal_config"]["org_id"]).strip()
