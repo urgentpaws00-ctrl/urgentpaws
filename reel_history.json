@@ -1,10 +1,5 @@
 {
   "dog_ids": [
-    "stanislaus-a615748",
-    "stanislaus-a508456",
-    "stanislaus-a615564",
-    "stanislaus-a575823",
-    "laas-a1905992",
     "laas-a2082171",
     "laas-a2264990",
     "laas-a2303398",
@@ -59,14 +54,14 @@
     "laas-a2257401",
     "oas-22721890",
     "stanislaus-a616033",
-    "laas-a2307557"
+    "laas-a2307557",
+    "laas-a2300492",
+    "stanislaus-a566336",
+    "24pc-rvsdpublic-a1598412",
+    "sj-acs-a1386861",
+    "24pc-ccst-a1056381"
   ],
   "shelters": [
-    "stanislaus animal services (modesto)",
-    "riverside shelter",
-    "bakersfield shelter",
-    "la animal services (west valley)",
-    "la animal services (north central)",
     "san jose animal care center",
     "oakland animal services",
     "contra costa county animal services - martinez",
@@ -81,6 +76,11 @@
     "la animal services (north central)",
     "oakland animal services",
     "stanislaus animal services (modesto)",
-    "la animal services (west valley)"
+    "la animal services (west valley)",
+    "la animal services (east valley)",
+    "stanislaus animal services (modesto)",
+    "riverside shelter",
+    "san jose animal care center",
+    "contra costa county animal services - martinez"
   ]
 }
