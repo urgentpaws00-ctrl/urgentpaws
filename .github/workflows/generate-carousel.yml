@@ -50,6 +50,7 @@ jobs:
           key: playwright-${{ runner.os }}-py311
           restore-keys: |
             playwright-${{ runner.os }}-
+
       - name: Install Playwright Chromium
         run: |
           if [ "${{ steps.playwright-cache.outputs.cache-hit }}" != "true" ]; then
@@ -70,7 +71,7 @@ jobs:
           else
             python generate_carousel.py --from-reel
           fi
-          
+
       - name: Upload carousel slides as downloadable artifact
         uses: actions/upload-artifact@v4
         with:
@@ -89,6 +90,7 @@ jobs:
             echo "No carousel assets changed."
           else
             git commit -m "chore: generate 4:5 carousel slides and caption"
-            git pull --rebase origin main || true
+            git checkout -- .
+            git pull --rebase origin main
             git push
           fi
