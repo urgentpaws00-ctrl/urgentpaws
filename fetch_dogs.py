@@ -1035,11 +1035,8 @@ def fetch_rescuegroups(cfg: dict, now_iso: str, page=None) -> list[dict]:
         rel_blob = " ".join(rel_labels)
 
         if is_oas:
-            is_urgent = (
-                bool(deadline_str)
-                or attrs.get("isSpecialNeeds") is True
-                or any(k in rel_blob for k in ("priority", "rescue needed", "urgent", "at risk"))
-            )
+            # OAS syncs its Rescue Needed / Priority board to RescueGroups with isCourtesyListing=True (and/or killDate)
+            is_urgent = bool(deadline_str) or (attrs.get("isCourtesyListing") is True)
         else:
             is_urgent = bool(deadline_str) or (
                 priority_raw.lower() not in ("", "0", "0.0", "none", "null", "low", "normal", "standard")
@@ -1063,7 +1060,8 @@ def fetch_rescuegroups(cfg: dict, now_iso: str, page=None) -> list[dict]:
         breed = clean_space(attrs.get("breedString") or " / ".join(breed_names))
 
         age = clean_space(attrs.get("ageGroup") or attrs.get("ageString") or "")
-        size = clean_space(attrs.get("sizeGroup") or "")
+        size_curr = attrs.get("sizeCurrent")
+        size = f"{int(round(float(size_curr)))} lbs" if size_curr else clean_space(attrs.get("sizeGroup") or "")
         sex = clean_space(attrs.get("sex") or "")
         desc_plain = clean_space(
             html.unescape(re.sub(r"<[^>]+>", " ", attrs.get("descriptionText") or attrs.get("descriptionHtml") or ""))
