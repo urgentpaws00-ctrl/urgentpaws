@@ -1023,7 +1023,7 @@ def get_oas_urgent_targets(page=None) -> tuple[set[str], set[str], dict[str, str
         flush=True,
     )
     return urgent_ids, urgent_names, deadlines_by_key
-def fetch_rescuegroups(cfg: dict, now_iso: str, page=None) -> list[dict]:
+def fetch_rescuegroups(cfg: dict, now_iso: str) -> list[dict]:
     org_id = str(cfg["portal_config"]["org_id"]).strip()
     print(f"Fetching {cfg['name']} via RescueGroups API (Org {org_id})...", flush=True)
     api_key = os.environ.get("RESCUEGROUPS_API_KEY", "").strip()
@@ -1032,10 +1032,6 @@ def fetch_rescuegroups(cfg: dict, now_iso: str, page=None) -> list[dict]:
         return []
 
     is_oas = cfg["slug"] == "oakland-animal-services"
-    oas_urgent_ids, oas_urgent_names, oas_deadlines = (
-        get_oas_urgent_targets(page) if is_oas else (set(), set(), {})
-    )
-
     url = (
         f"https://api.rescuegroups.org/v5/public/orgs/{org_id}/animals/search/available/dogs"
         "?include=pictures,breeds&limit=100"
@@ -1077,34 +1073,15 @@ def fetch_rescuegroups(cfg: dict, now_iso: str, page=None) -> list[dict]:
     results = []
     prefix = "oas" if is_oas else f"rg-{org_id}"
 
-    results = []
-    prefix = "oas" if is_oas else f"rg-{org_id}"
-
-    if is_oas:
-        for item in payload.get("data", []):
-            a = item.get("attributes") or {}
-            nm = clean_space(str(a.get("name") or ""))
-            if nm.lower() in ("freddy", "orville", "lina", "kaden", "dan", "rocket"):
-                print(
-                    f"  [OAS DEBUG] {nm}: id={item.get('id')} rescueId={a.get('rescueId')} priority={a.get('priority')!r} killDate={a.get('killDate')!r} reviewDate={a.get('reviewDate')!r} isCourtesy={a.get('isCourtesyListing')!r}",
-                    flush=True,
-                )
-
-    for item in payload.get("data", []):
-        attrs = item.get("attributes") or {}
-        rels = item.get("relationships") or {}
-
     for item in payload.get("data", []):
         attrs = item.get("attributes") or {}
         rels = item.get("relationships") or {}
 
         rg_id = str(item.get("id") or "").strip()
-        raw_rescue_id = clean_space(str(attrs.get("rescueId") or ""))
-        digits_rescue_id = re.sub(r"\D", "", raw_rescue_id)
-        aid = digits_rescue_id or raw_rescue_id or rg_id
-        listing_id = aid or rg_id
+        aid = clean_space(str(attrs.get("rescueId") or rg_id))
+        # On OAS RescueGroups Org 5970, item["id"] is the public OAS Animal ID (e.g. 22707504)
+        listing_id = rg_id if (is_oas and rg_id) else (rg_id or aid)
         name = clean_space(attrs.get("name") or f"Dog #{listing_id}")
-        name_key = name.lower()
 
         priority_raw = str(attrs.get("priority") or "").strip()
         kill_date_raw = str(attrs.get("killDate") or attrs.get("reviewDate") or "").strip()
@@ -1116,27 +1093,13 @@ def fetch_rescuegroups(cfg: dict, now_iso: str, page=None) -> list[dict]:
                 deadline_str = f"{int(m_iso.group(2))}/{int(m_iso.group(3))}/{m_iso.group(1)}"
 
         if is_oas:
-            if oas_urgent_ids or oas_urgent_names:
-                matched_id = bool({rg_id, raw_rescue_id, digits_rescue_id} & oas_urgent_ids)
-                matched_name = name_key in oas_urgent_names
-                if not (matched_id or matched_name):
-                    continue
-                if not deadline_str:
-                    deadline_str = (
-                        oas_deadlines.get(digits_rescue_id)
-                        or oas_deadlines.get(rg_id)
-                        or oas_deadlines.get(name_key)
-                        or ""
-                    )
-            else:
-                # Never dump all 77 general adoption dogs if the OAS web widget failed to load
-                is_strictly_urgent = bool(deadline_str) or priority_raw.lower() in ("high", "urgent", "critical", "1")
-                if not is_strictly_urgent:
-                    continue
+            # OAS tags both PRIORITY and deadline dogs with priority == 10 in RescueGroups
+            is_urgent = bool(deadline_str) or priority_raw in ("10", "10.0") or priority_raw.lower() in ("high", "urgent")
         else:
             is_urgent = bool(deadline_str) or (priority_raw.lower() not in ("", "0", "0.0", "none", "null", "low", "normal", "standard"))
-            if not is_urgent:
-                continue
+
+        if not is_urgent:
+            continue
 
         if deadline_str:
             badge = f"DEADLINE {deadline_str}"
@@ -1189,7 +1152,7 @@ def fetch_rescuegroups(cfg: dict, now_iso: str, page=None) -> list[dict]:
 
     print(f"  {cfg['name']} saved: {len(results)}", flush=True)
     return results
-
+    
 # ---------------------------------------------------------------------------
 # PORTAL 3: 24PETCONNECT BOARDS (Supports pagination + concurrent detail checks)
 # ---------------------------------------------------------------------------
@@ -3265,9 +3228,6 @@ def run_shelter_scraper(page, cfg: dict, now_iso: str) -> list[dict]:
     if ptype == "stanislaus":
         return scrape_stanislaus_red(page, cfg, now_iso)
     if ptype == "rescuegroups":
-        if cfg.get("slug") == "oakland-animal-services":
-            api_dogs = fetch_rescuegroups(cfg, now_iso, page=page)
-            return api_dogs if api_dogs else scrape_oakland_oas(page, cfg, now_iso)
         return fetch_rescuegroups(cfg, now_iso)
     if ptype == "24petconnect":
         return scrape_24petconnect_shelter(page, cfg, now_iso)
@@ -3321,14 +3281,8 @@ def main():
     previous_dogs = load_previous_dogs()
     all_dogs = []
 
-    def uses_browser(s: dict) -> bool:
-        return (
-            s.get("portal_type") in BROWSER_PORTAL_TYPES
-            or s.get("slug") == "oakland-animal-services"
-        )
-
-    api_shelters = [s for s in selected_shelters if not uses_browser(s)]
-    browser_shelters = [s for s in selected_shelters if uses_browser(s)]
+    api_shelters = [s for s in selected_shelters if s.get("portal_type") not in BROWSER_PORTAL_TYPES]
+    browser_shelters = [s for s in selected_shelters if s.get("portal_type") in BROWSER_PORTAL_TYPES]
     
     browser = None
     page = None
