@@ -930,7 +930,16 @@ def get_oas_urgent_targets(page=None) -> tuple[set[str], set[str], dict[str, str
     if page is not None:
         try:
             page.goto(url, wait_until="domcontentloaded", timeout=25000)
-            page.wait_for_timeout(3500)
+            try:
+                page.wait_for_selector("text=/More Info/i", timeout=10000)
+            except Exception:
+                for frame in page.frames:
+                    if frame != page.main_frame:
+                        try:
+                            frame.wait_for_selector("text=/More Info/i", timeout=5000)
+                            break
+                        except Exception:
+                            continue
             for frame in page.frames:
                 try:
                     chunks.append(frame.content())
@@ -1080,8 +1089,9 @@ def fetch_rescuegroups(cfg: dict, now_iso: str, page=None) -> list[dict]:
                         or ""
                     )
             else:
-                # Fallback if OAS web page was unreachable: accept any non-blank/non-zero priority on RescueGroups
-                if not deadline_str and priority_raw.lower() in ("", "0", "0.0", "none", "null", "low", "normal"):
+                # Never dump all 77 general adoption dogs if the OAS web widget failed to load
+                is_strictly_urgent = bool(deadline_str) or priority_raw.lower() in ("high", "urgent", "critical", "1")
+                if not is_strictly_urgent:
                     continue
         else:
             is_urgent = bool(deadline_str) or (priority_raw.lower() not in ("", "0", "0.0", "none", "null", "low", "normal", "standard"))
