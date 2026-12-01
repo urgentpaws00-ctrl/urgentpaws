@@ -751,6 +751,9 @@ def scrape_stanislaus_red(page, cfg: dict, now_iso: str) -> list[dict]:
 # PORTAL 2A: OAKLAND ANIMAL SERVICES (OAS) - LIVE RESCUE NEEDED BOARD
 # ---------------------------------------------------------------------------
 def scrape_oakland_oas(page, cfg: dict, now_iso: str) -> list[dict]:
+    if page is None:
+        return []
+
     url = (
         cfg.get("portal_config", {}).get("url")
         or "https://www.oaklandanimalservices.org/rescue-needed/"
@@ -759,7 +762,7 @@ def scrape_oakland_oas(page, cfg: dict, now_iso: str) -> list[dict]:
 
     try:
         page.goto(url, wait_until="domcontentloaded", timeout=25000)
-        page.wait_for_timeout(3500)
+        page.wait_for_timeout(4000)
     except Exception as exc:
         print(f"  OAS page load error: {exc}", flush=True)
         return []
@@ -921,83 +924,51 @@ def scrape_oakland_oas(page, cfg: dict, now_iso: str) -> list[dict]:
 # ---------------------------------------------------------------------------
 # PORTAL 2: RESCUEGROUPS V5 API (e.g., OAS Org 5970)
 # ---------------------------------------------------------------------------
-def get_oas_urgent_targets(page=None) -> tuple[set[str], set[str], dict[str, str]]:
-    """Extracts urgent IDs, dog names, and deadline dates from OAS's Rescue Needed page (Playwright + HTTP)."""
+def get_oas_urgent_via_playwright(page) -> tuple[set[str], set[str], dict[str, str]]:
+    """Uses Playwright to bypass 403 and extract all PRIORITY + deadline dogs from OAS's Rescue Needed page."""
+    if page is None:
+        print("  [OAS DEBUG] page is None — OAS did not run in browser_shelters!", flush=True)
+        return set(), set(), {}
+
     url = "https://www.oaklandanimalservices.org/rescue-needed/"
     chunks: list[str] = []
     visible_lines: list[str] = []
 
-    if page is not None:
-        try:
-            page.goto(url, wait_until="domcontentloaded", timeout=25000)
-            page.wait_for_timeout(4000)
-            for frame in page.frames:
-                try:
-                    c_html = frame.content()
-                    if c_html:
-                        chunks.append(c_html)
-                    txt = frame.evaluate("() => document.body ? document.body.innerText : ''")
-                    if txt:
-                        visible_lines.extend(clean_space(ln) for ln in txt.splitlines() if clean_space(ln))
-                except Exception:
-                    continue
-
-            iframe_srcs = page.evaluate(
-                """() => Array.from(document.querySelectorAll('iframe[src]'))
-                    .map(f => f.src)
-                    .filter(s => s && !s.startsWith('about:') && !s.includes('googletagmanager') && !s.includes('doubleclick'))"""
-            )
-            for iframe_url in iframe_srcs or []:
-                try:
-                    page.goto(iframe_url, wait_until="domcontentloaded", timeout=20000)
-                    page.wait_for_timeout(3000)
-                    chunks.append(page.content())
-                    txt = page.evaluate("() => document.body ? document.body.innerText : ''")
-                    if txt:
-                        visible_lines.extend(clean_space(ln) for ln in txt.splitlines() if clean_space(ln))
-                except Exception:
-                    continue
-        except Exception as exc:
-            print(f"  OAS Playwright fetch warning: {exc}", flush=True)
-
-    # Always also try direct HTTP fetch as backup (especially if page was None or iframe URL is in HTML)
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            raw = resp.read().decode("utf-8", errors="replace")
-            chunks.append(raw)
-            plain = html.unescape(re.sub(r"<[^>]+>", "\n", raw))
-            visible_lines.extend(clean_space(ln) for ln in plain.splitlines() if clean_space(ln))
+        page.goto(url, wait_until="domcontentloaded", timeout=25000)
+        page.wait_for_timeout(4500)
 
-            # Check if the static HTML embeds a ShelterBuddy / RescueGroups iframe src
-            for m_src in re.finditer(r'<iframe[^>]+src=["\']([^"\']+)["\']', raw, re.IGNORECASE):
-                sub_url = html.unescape(m_src.group(1))
-                if any(skip in sub_url.lower() for skip in ("googletagmanager", "doubleclick", "facebook", "youtube")):
-                    continue
-                if sub_url.startswith("//"):
-                    sub_url = "https:" + sub_url
-                elif sub_url.startswith("/"):
-                    sub_url = "https://www.oaklandanimalservices.org" + sub_url
-                if sub_url.startswith("http"):
-                    try:
-                        sub_req = urllib.request.Request(sub_url, headers={"User-Agent": USER_AGENT})
-                        with urllib.request.urlopen(sub_req, timeout=15) as sub_resp:
-                            sub_raw = sub_resp.read().decode("utf-8", errors="replace")
-                            chunks.append(sub_raw)
-                            sub_plain = html.unescape(re.sub(r"<[^>]+>", "\n", sub_raw))
-                            visible_lines.extend(clean_space(ln) for ln in sub_plain.splitlines() if clean_space(ln))
-                    except Exception:
-                        pass
+        for frame in page.frames:
+            try:
+                c_html = frame.content()
+                if c_html:
+                    chunks.append(c_html)
+                txt = frame.evaluate("() => document.body ? document.body.innerText : ''")
+                if txt:
+                    visible_lines.extend(clean_space(ln) for ln in txt.splitlines() if clean_space(ln))
+            except Exception:
+                continue
+
+        iframe_srcs = page.evaluate(
+            """() => Array.from(document.querySelectorAll('iframe[src]'))
+                .map(f => f.src)
+                .filter(s => s && !s.startsWith('about:') && !s.includes('googletagmanager') && !s.includes('doubleclick'))"""
+        )
+        for iframe_url in iframe_srcs or []:
+            try:
+                page.goto(iframe_url, wait_until="domcontentloaded", timeout=20000)
+                page.wait_for_timeout(3000)
+                chunks.append(page.content())
+                txt = page.evaluate("() => document.body ? document.body.innerText : ''")
+                if txt:
+                    visible_lines.extend(clean_space(ln) for ln in txt.splitlines() if clean_space(ln))
+            except Exception:
+                continue
     except Exception as exc:
-        print(f"  OAS HTTP fetch warning: {exc}", flush=True)
+        print(f"  OAS Playwright fetch warning: {exc}", flush=True)
 
     combined_html = "\n".join(chunks)
-
-    urgent_ids = set(
-        re.findall(r"(?:animalId|detailid|animal_id|id)[=:\"'/]+(\d{6,9})\b", combined_html, re.IGNORECASE)
-    )
-    if not urgent_ids:
-        urgent_ids = set(re.findall(r"\b(2\d{7})\b", combined_html))
+    urgent_ids = set(re.findall(r"\b(2\d{7})\b", combined_html))
 
     urgent_names: set[str] = set()
     for idx, ln in enumerate(visible_lines):
@@ -1023,7 +994,9 @@ def get_oas_urgent_targets(page=None) -> tuple[set[str], set[str], dict[str, str
         flush=True,
     )
     return urgent_ids, urgent_names, deadlines_by_key
-def fetch_rescuegroups(cfg: dict, now_iso: str) -> list[dict]:
+
+
+def fetch_rescuegroups(cfg: dict, now_iso: str, page=None) -> list[dict]:
     org_id = str(cfg["portal_config"]["org_id"]).strip()
     print(f"Fetching {cfg['name']} via RescueGroups API (Org {org_id})...", flush=True)
     api_key = os.environ.get("RESCUEGROUPS_API_KEY", "").strip()
@@ -1032,6 +1005,10 @@ def fetch_rescuegroups(cfg: dict, now_iso: str) -> list[dict]:
         return []
 
     is_oas = cfg["slug"] == "oakland-animal-services"
+    oas_urgent_ids, oas_urgent_names, oas_deadlines = (
+        get_oas_urgent_via_playwright(page) if is_oas else (set(), set(), {})
+    )
+
     url = (
         f"https://api.rescuegroups.org/v5/public/orgs/{org_id}/animals/search/available/dogs"
         "?include=pictures,breeds&limit=100"
@@ -1079,7 +1056,6 @@ def fetch_rescuegroups(cfg: dict, now_iso: str) -> list[dict]:
 
         rg_id = str(item.get("id") or "").strip()
         aid = clean_space(str(attrs.get("rescueId") or rg_id))
-        # On OAS RescueGroups Org 5970, item["id"] is the public OAS Animal ID (e.g. 22707504)
         listing_id = rg_id if (is_oas and rg_id) else (rg_id or aid)
         name = clean_space(attrs.get("name") or f"Dog #{listing_id}")
 
@@ -1093,19 +1069,20 @@ def fetch_rescuegroups(cfg: dict, now_iso: str) -> list[dict]:
                 deadline_str = f"{int(m_iso.group(2))}/{int(m_iso.group(3))}/{m_iso.group(1)}"
 
         if is_oas:
-            # Log distinct priority values seen on OAS so we can confirm the exact tier
-            if not getattr(fetch_rescuegroups, "_logged_oas_prios", False):
-                all_prios = sorted({str((d.get("attributes") or {}).get("priority")) for d in payload.get("data", [])})
-                print(f"  [OAS DEBUG] Distinct RescueGroups priorities across all {len(payload.get('data', []))} dogs: {all_prios}", flush=True)
-                fetch_rescuegroups._logged_oas_prios = True
-
-            # Check if description or rescueId/priority marks it as Rescue Needed / Priority
-            desc_check = str(attrs.get("descriptionText") or attrs.get("descriptionHtml") or "")
-            is_strict_oas_urgent = (
-                bool(deadline_str)
-                or bool(re.search(r"\b(priority|rescue\s*needed|urgent|deadline|euthanasia)\b", desc_check, re.IGNORECASE))
+            if oas_urgent_ids or oas_urgent_names:
+                is_match = (rg_id in oas_urgent_ids) or (name.lower() in oas_urgent_names)
+                if not is_match:
+                    continue
+                if not deadline_str:
+                    deadline_str = oas_deadlines.get(rg_id) or oas_deadlines.get(name.lower()) or ""
+            else:
+                if not deadline_str:
+                    continue
+        else:
+            is_urgent = bool(deadline_str) or (
+                priority_raw.lower() not in ("", "0", "0.0", "none", "null", "low", "normal", "standard")
             )
-            if not is_strict_oas_urgent:
+            if not is_urgent:
                 continue
 
         if deadline_str:
@@ -1125,7 +1102,9 @@ def fetch_rescuegroups(cfg: dict, now_iso: str) -> list[dict]:
         age = clean_space(attrs.get("ageGroup") or attrs.get("ageString") or "")
         size = clean_space(attrs.get("sizeGroup") or "")
         sex = clean_space(attrs.get("sex") or "")
-        desc_plain = clean_space(html.unescape(re.sub(r"<[^>]+>", " ", attrs.get("descriptionText") or attrs.get("descriptionHtml") or "")))
+        desc_plain = clean_space(
+            html.unescape(re.sub(r"<[^>]+>", " ", attrs.get("descriptionText") or attrs.get("descriptionHtml") or ""))
+        )
         is_rescue_only = bool(RESCUE_ONLY_PATTERN.search(desc_plain))
 
         meta_bits = [b for b in [age, sex, breed] if b]
@@ -1159,7 +1138,8 @@ def fetch_rescuegroups(cfg: dict, now_iso: str) -> list[dict]:
 
     print(f"  {cfg['name']} saved: {len(results)}", flush=True)
     return results
-    
+
+
 # ---------------------------------------------------------------------------
 # PORTAL 3: 24PETCONNECT BOARDS (Supports pagination + concurrent detail checks)
 # ---------------------------------------------------------------------------
@@ -3235,6 +3215,9 @@ def run_shelter_scraper(page, cfg: dict, now_iso: str) -> list[dict]:
     if ptype == "stanislaus":
         return scrape_stanislaus_red(page, cfg, now_iso)
     if ptype == "rescuegroups":
+        if cfg.get("slug") == "oakland-animal-services":
+            api_dogs = fetch_rescuegroups(cfg, now_iso, page=page)
+            return api_dogs if api_dogs else scrape_oakland_oas(page, cfg, now_iso)
         return fetch_rescuegroups(cfg, now_iso)
     if ptype == "24petconnect":
         return scrape_24petconnect_shelter(page, cfg, now_iso)
@@ -3288,9 +3271,15 @@ def main():
     previous_dogs = load_previous_dogs()
     all_dogs = []
 
-    api_shelters = [s for s in selected_shelters if s.get("portal_type") not in BROWSER_PORTAL_TYPES]
-    browser_shelters = [s for s in selected_shelters if s.get("portal_type") in BROWSER_PORTAL_TYPES]
-    
+    def uses_browser(s: dict) -> bool:
+        return (
+            s.get("portal_type") in BROWSER_PORTAL_TYPES
+            or s.get("slug") == "oakland-animal-services"
+        )
+
+    api_shelters = [s for s in selected_shelters if not uses_browser(s)]
+    browser_shelters = [s for s in selected_shelters if uses_browser(s)]
+
     browser = None
     page = None
     pw_ctx = None
