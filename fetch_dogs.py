@@ -921,6 +921,34 @@ def scrape_oakland_oas(page, cfg: dict, now_iso: str) -> list[dict]:
 # ---------------------------------------------------------------------------
 # PORTAL 2: RESCUEGROUPS V5 API (e.g., OAS Org 5970)
 # ---------------------------------------------------------------------------
+def get_oas_urgent_target_ids() -> tuple[set[str], dict[str, str]]:
+    """Fetches the live OAS Rescue Needed page to get the exact urgent IDs and deadline ribbons."""
+    url = "https://www.oaklandanimalservices.org/rescue-needed/"
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            page_html = resp.read().decode("utf-8", errors="replace")
+    except Exception as exc:
+        print(f"  OAS Rescue Needed page fetch warning: {exc}", flush=True)
+        return set(), {}
+
+    # Capture all numeric ShelterBuddy/OAS animal IDs present on the Rescue Needed page
+    urgent_ids = set(re.findall(r"(?:animalId|detailid|animal_id|id)[=:\"'/]+(\d{6,9})\b", page_html, re.IGNORECASE))
+    if not urgent_ids:
+        urgent_ids = set(re.findall(r"\b(2\d{7})\b", page_html))
+
+    # Extract any explicit MM/DD/YYYY deadline dates associated with an animal card
+    deadlines_by_id: dict[str, str] = {}
+    for aid in urgent_ids:
+        m_ctx = re.search(rf".{{0,400}}\b{re.escape(aid)}\b.{{0,400}}", page_html, re.DOTALL)
+        if m_ctx:
+            m_date = DATE_PATTERN.search(m_ctx.group(0))
+            if m_date:
+                deadlines_by_id[aid] = f"{int(m_date.group(1))}/{int(m_date.group(2))}/{m_date.group(3)}"
+
+    return urgent_ids, deadlines_by_id
+
+
 def fetch_rescuegroups(cfg: dict, now_iso: str) -> list[dict]:
     org_id = str(cfg["portal_config"]["org_id"]).strip()
     print(f"Fetching {cfg['name']} via RescueGroups API (Org {org_id})...", flush=True)
@@ -928,6 +956,9 @@ def fetch_rescuegroups(cfg: dict, now_iso: str) -> list[dict]:
     if not api_key:
         print("  RESCUEGROUPS_API_KEY not found in environment; skipping.", flush=True)
         return []
+
+    is_oas = cfg["slug"] == "oakland-animal-services"
+    oas_urgent_ids, oas_deadlines = get_oas_urgent_target_ids() if is_oas else (set(), {})
 
     url = (
         f"https://api.rescuegroups.org/v5/public/orgs/{org_id}/animals/search/available/dogs"
@@ -968,7 +999,7 @@ def fetch_rescuegroups(cfg: dict, now_iso: str) -> list[dict]:
                 breeds_by_id[inc_id] = b_name
 
     results = []
-    prefix = "oas" if cfg["slug"] == "oakland-animal-services" else f"rg-{org_id}"
+    prefix = "oas" if is_oas else f"rg-{org_id}"
 
     for item in payload.get("data", []):
         attrs = item.get("attributes") or {}
@@ -976,6 +1007,7 @@ def fetch_rescuegroups(cfg: dict, now_iso: str) -> list[dict]:
 
         rg_id = str(item.get("id") or "").strip()
         aid = clean_space(str(attrs.get("rescueId") or rg_id))
+        listing_id = rg_id or aid
         name = clean_space(attrs.get("name") or f"Dog #{aid}")
 
         priority_raw = str(attrs.get("priority") or "").strip()
@@ -987,16 +1019,29 @@ def fetch_rescuegroups(cfg: dict, now_iso: str) -> list[dict]:
             if m_iso:
                 deadline_str = f"{int(m_iso.group(2))}/{int(m_iso.group(3))}/{m_iso.group(1)}"
 
-        is_urgent = bool(deadline_str) or (priority_raw not in ("", "0", "0.0", "None", "null"))
-        if not is_urgent:
-            continue
+        if is_oas:
+            if oas_urgent_ids:
+                # Keep ONLY dogs currently on OAS's Rescue Needed page (Freddy, Orville, Lina, Kaden, Dan, Rocket)
+                if listing_id not in oas_urgent_ids and aid not in oas_urgent_ids:
+                    continue
+                if not deadline_str:
+                    deadline_str = oas_deadlines.get(listing_id) or oas_deadlines.get(aid) or ""
+            else:
+                # Fallback if Rescue Needed page couldn't be parsed: require explicit killDate or High/Urgent priority
+                is_high_prio = priority_raw.lower() in ("high", "urgent", "critical", "1")
+                if not (deadline_str or is_high_prio):
+                    continue
+        else:
+            is_urgent = bool(deadline_str) or (priority_raw.lower() not in ("", "0", "0.0", "none", "null", "low", "normal", "standard"))
+            if not is_urgent:
+                continue
 
         if deadline_str:
             badge = f"DEADLINE {deadline_str}"
             urgency_type = f"Exit Deadline ({deadline_str})"
         else:
-            badge = "PRIORITY URGENT"
-            urgency_type = "Priority Urgent Dog"
+            badge = "OAS PRIORITY" if is_oas else "PRIORITY URGENT"
+            urgency_type = "OAS Priority Urgent Dog" if is_oas else "Priority Urgent Dog"
 
         pic_refs = (rels.get("pictures") or {}).get("data") or []
         photo_url = next((pictures_by_id[str(p["id"])] for p in pic_refs if str(p.get("id")) in pictures_by_id), "")
@@ -1012,10 +1057,9 @@ def fetch_rescuegroups(cfg: dict, now_iso: str) -> list[dict]:
         is_rescue_only = bool(RESCUE_ONLY_PATTERN.search(desc_plain))
 
         meta_bits = [b for b in [age, sex, breed] if b]
-        listing_id = rg_id or aid
         listing_url = (
             f"https://www.oaklandanimalservices.org/rescue-needed/animal?animalId={listing_id}"
-            if cfg["slug"] == "oakland-animal-services"
+            if is_oas
             else clean_space(attrs.get("url") or f"https://www.rescuegroups.org/animals/detail?AnimalID={listing_id}")
         )
 
@@ -1043,7 +1087,6 @@ def fetch_rescuegroups(cfg: dict, now_iso: str) -> list[dict]:
 
     print(f"  {cfg['name']} saved: {len(results)}", flush=True)
     return results
-
 
 # ---------------------------------------------------------------------------
 # PORTAL 3: 24PETCONNECT BOARDS (Supports pagination + concurrent detail checks)
