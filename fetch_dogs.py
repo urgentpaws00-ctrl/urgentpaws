@@ -991,7 +991,7 @@ def get_oas_urgent_targets(page=None) -> tuple[set[str], set[str], dict[str, str
     return urgent_ids, urgent_names, deadlines_by_key
 
 
-def fetch_rescuegroups(cfg: dict, now_iso: str) -> list[dict]:
+def fetch_rescuegroups(cfg: dict, now_iso: str, page=None) -> list[dict]:
     org_id = str(cfg["portal_config"]["org_id"]).strip()
     print(f"Fetching {cfg['name']} via RescueGroups API (Org {org_id})...", flush=True)
     api_key = os.environ.get("RESCUEGROUPS_API_KEY", "").strip()
@@ -3216,7 +3216,7 @@ def run_shelter_scraper(page, cfg: dict, now_iso: str) -> list[dict]:
         return scrape_stanislaus_red(page, cfg, now_iso)
     if ptype == "rescuegroups":
         if cfg.get("slug") == "oakland-animal-services":
-            api_dogs = fetch_rescuegroups(cfg, now_iso)
+            api_dogs = fetch_rescuegroups(cfg, now_iso, page=page)
             return api_dogs if api_dogs else scrape_oakland_oas(page, cfg, now_iso)
         return fetch_rescuegroups(cfg, now_iso)
     if ptype == "24petconnect":
@@ -3279,7 +3279,7 @@ def main():
 
     api_shelters = [s for s in selected_shelters if not uses_browser(s)]
     browser_shelters = [s for s in selected_shelters if uses_browser(s)]
-
+    
     browser = None
     page = None
     pw_ctx = None
