@@ -1093,13 +1093,20 @@ def fetch_rescuegroups(cfg: dict, now_iso: str) -> list[dict]:
                 deadline_str = f"{int(m_iso.group(2))}/{int(m_iso.group(3))}/{m_iso.group(1)}"
 
         if is_oas:
-            # OAS tags both PRIORITY and deadline dogs with priority == 10 in RescueGroups
-            is_urgent = bool(deadline_str) or priority_raw in ("10", "10.0") or priority_raw.lower() in ("high", "urgent")
-        else:
-            is_urgent = bool(deadline_str) or (priority_raw.lower() not in ("", "0", "0.0", "none", "null", "low", "normal", "standard"))
+            # Log distinct priority values seen on OAS so we can confirm the exact tier
+            if not getattr(fetch_rescuegroups, "_logged_oas_prios", False):
+                all_prios = sorted({str((d.get("attributes") or {}).get("priority")) for d in payload.get("data", [])})
+                print(f"  [OAS DEBUG] Distinct RescueGroups priorities across all {len(payload.get('data', []))} dogs: {all_prios}", flush=True)
+                fetch_rescuegroups._logged_oas_prios = True
 
-        if not is_urgent:
-            continue
+            # Check if description or rescueId/priority marks it as Rescue Needed / Priority
+            desc_check = str(attrs.get("descriptionText") or attrs.get("descriptionHtml") or "")
+            is_strict_oas_urgent = (
+                bool(deadline_str)
+                or bool(re.search(r"\b(priority|rescue\s*needed|urgent|deadline|euthanasia)\b", desc_check, re.IGNORECASE))
+            )
+            if not is_strict_oas_urgent:
+                continue
 
         if deadline_str:
             badge = f"DEADLINE {deadline_str}"
