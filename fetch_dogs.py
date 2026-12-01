@@ -935,7 +935,7 @@ def fetch_rescuegroups(cfg: dict, now_iso: str, page=None) -> list[dict]:
     is_oas = cfg["slug"] == "oakland-animal-services"
     url = (
         f"https://api.rescuegroups.org/v5/public/orgs/{org_id}/animals/search/available/dogs"
-        "?include=pictures,breeds,statuses,groups,locations,fosters&limit=100"
+        "?include=pictures,breeds,statuses&limit=100"
     )
     headers = {
         "Content-Type": "application/vnd.api+json",
