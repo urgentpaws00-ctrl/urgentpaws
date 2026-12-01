@@ -924,78 +924,6 @@ def scrape_oakland_oas(page, cfg: dict, now_iso: str) -> list[dict]:
 # ---------------------------------------------------------------------------
 # PORTAL 2: RESCUEGROUPS V5 API (e.g., OAS Org 5970)
 # ---------------------------------------------------------------------------
-def get_oas_urgent_via_playwright(page) -> tuple[set[str], set[str], dict[str, str]]:
-    """Uses Playwright to bypass 403 and extract all PRIORITY + deadline dogs from OAS's Rescue Needed page."""
-    if page is None:
-        print("  [OAS DEBUG] page is None — OAS did not run in browser_shelters!", flush=True)
-        return set(), set(), {}
-
-    url = "https://www.oaklandanimalservices.org/rescue-needed/"
-    chunks: list[str] = []
-    visible_lines: list[str] = []
-
-    try:
-        page.goto(url, wait_until="domcontentloaded", timeout=25000)
-        page.wait_for_timeout(4500)
-
-        for frame in page.frames:
-            try:
-                c_html = frame.content()
-                if c_html:
-                    chunks.append(c_html)
-                txt = frame.evaluate("() => document.body ? document.body.innerText : ''")
-                if txt:
-                    visible_lines.extend(clean_space(ln) for ln in txt.splitlines() if clean_space(ln))
-            except Exception:
-                continue
-
-        iframe_srcs = page.evaluate(
-            """() => Array.from(document.querySelectorAll('iframe[src]'))
-                .map(f => f.src)
-                .filter(s => s && !s.startsWith('about:') && !s.includes('googletagmanager') && !s.includes('doubleclick'))"""
-        )
-        for iframe_url in iframe_srcs or []:
-            try:
-                page.goto(iframe_url, wait_until="domcontentloaded", timeout=20000)
-                page.wait_for_timeout(3000)
-                chunks.append(page.content())
-                txt = page.evaluate("() => document.body ? document.body.innerText : ''")
-                if txt:
-                    visible_lines.extend(clean_space(ln) for ln in txt.splitlines() if clean_space(ln))
-            except Exception:
-                continue
-    except Exception as exc:
-        print(f"  OAS Playwright fetch warning: {exc}", flush=True)
-
-    combined_html = "\n".join(chunks)
-    urgent_ids = set(re.findall(r"\b(2\d{7})\b", combined_html))
-
-    urgent_names: set[str] = set()
-    for idx, ln in enumerate(visible_lines):
-        if re.search(r"\b(?:lbs?|Male|Female|Young|Adult|Senior|Puppy)\b", ln, re.IGNORECASE) and idx > 0:
-            cand = visible_lines[idx - 1].strip()
-            if (
-                2 <= len(cand) <= 35
-                and not re.fullmatch(r"(?:PRIORITY|URGENT|MORE INFO\.{0,3}|\d{1,2}/\d{1,2}/\d{2,4})", cand, re.IGNORECASE)
-                and not NAME_NOISE_RE.match(cand)
-            ):
-                urgent_names.add(cand.lower())
-
-    deadlines_by_key: dict[str, str] = {}
-    for key in list(urgent_ids) + list(urgent_names):
-        m_ctx = re.search(rf".{{0,450}}\b{re.escape(key)}\b.{{0,450}}", combined_html, re.IGNORECASE | re.DOTALL)
-        if m_ctx:
-            m_date = DATE_PATTERN.search(m_ctx.group(0))
-            if m_date:
-                deadlines_by_key[key.lower()] = f"{int(m_date.group(1))}/{int(m_date.group(2))}/{m_date.group(3)}"
-
-    print(
-        f"  OAS Rescue Needed targets -> IDs: {sorted(urgent_ids)}, Names: {sorted(urgent_names)}",
-        flush=True,
-    )
-    return urgent_ids, urgent_names, deadlines_by_key
-
-
 def fetch_rescuegroups(cfg: dict, now_iso: str, page=None) -> list[dict]:
     org_id = str(cfg["portal_config"]["org_id"]).strip()
     print(f"Fetching {cfg['name']} via RescueGroups API (Org {org_id})...", flush=True)
@@ -1005,13 +933,9 @@ def fetch_rescuegroups(cfg: dict, now_iso: str, page=None) -> list[dict]:
         return []
 
     is_oas = cfg["slug"] == "oakland-animal-services"
-    oas_urgent_ids, oas_urgent_names, oas_deadlines = (
-        get_oas_urgent_via_playwright(page) if is_oas else (set(), set(), {})
-    )
-
     url = (
         f"https://api.rescuegroups.org/v5/public/orgs/{org_id}/animals/search/available/dogs"
-        "?include=pictures,breeds&limit=100"
+        "?include=pictures,breeds,statuses,groups,locations,fosters&limit=100"
     )
     headers = {
         "Content-Type": "application/vnd.api+json",
@@ -1029,10 +953,13 @@ def fetch_rescuegroups(cfg: dict, now_iso: str, page=None) -> list[dict]:
 
     pictures_by_id = {}
     breeds_by_id = {}
+    included_lookup = {}
     for inc in payload.get("included", []):
-        inc_type = inc.get("type")
+        inc_type = inc.get("type") or ""
         inc_id = str(inc.get("id") or "")
         attrs = inc.get("attributes") or {}
+        if inc_type and inc_id:
+            included_lookup[f"{inc_type}:{inc_id}"] = attrs.get("name") or attrs
         if inc_type == "pictures":
             pic_url = (
                 (attrs.get("original") or {}).get("url")
@@ -1046,6 +973,37 @@ def fetch_rescuegroups(cfg: dict, now_iso: str, page=None) -> list[dict]:
             b_name = clean_space(attrs.get("name") or "")
             if inc_id and b_name:
                 breeds_by_id[inc_id] = b_name
+
+    # Side-by-side diff of a PRIORITY dog (Rocket) vs a non-urgent dog (Marcela)
+    if is_oas:
+        items_by_name = {
+            clean_space(str((d.get("attributes") or {}).get("name") or "")).lower(): d
+            for d in payload.get("data", [])
+        }
+        prio_dog = items_by_name.get("rocket") or items_by_name.get("lina") or items_by_name.get("kaden")
+        reg_dog = items_by_name.get("marcela") or items_by_name.get("max") or items_by_name.get("moss")
+        if prio_dog and reg_dog:
+            p_attrs = prio_dog.get("attributes") or {}
+            r_attrs = reg_dog.get("attributes") or {}
+            diff_keys = [
+                k for k in sorted(set(p_attrs) | set(r_attrs))
+                if k not in ("name", "slug", "descriptionText", "descriptionHtml", "createdDate", "updatedDate", "rescueId", "pictureCount", "pictureThumbnailUrl", "trackerimageUrl", "url")
+                and p_attrs.get(k) != r_attrs.get(k)
+            ]
+            print(f"  [OAS DIFF] {p_attrs.get('name')} vs {r_attrs.get('name')} differing attributes:", flush=True)
+            for k in diff_keys:
+                print(f"    {k}: PRIORITY={p_attrs.get(k)!r} | REGULAR={r_attrs.get(k)!r}", flush=True)
+            p_rels = {
+                rk: [included_lookup.get(f"{x.get('type')}:{x.get('id')}", x.get("id")) for x in (rv.get("data") or [])]
+                for rk, rv in (prio_dog.get("relationships") or {}).items()
+                if rk not in ("pictures", "breeds", "orgs", "species")
+            }
+            r_rels = {
+                rk: [included_lookup.get(f"{x.get('type')}:{x.get('id')}", x.get("id")) for x in (rv.get("data") or [])]
+                for rk, rv in (reg_dog.get("relationships") or {}).items()
+                if rk not in ("pictures", "breeds", "orgs", "species")
+            }
+            print(f"  [OAS DIFF] Relationships PRIORITY={p_rels} | REGULAR={r_rels}", flush=True)
 
     results = []
     prefix = "oas" if is_oas else f"rg-{org_id}"
@@ -1068,22 +1026,27 @@ def fetch_rescuegroups(cfg: dict, now_iso: str, page=None) -> list[dict]:
             if m_iso:
                 deadline_str = f"{int(m_iso.group(2))}/{int(m_iso.group(3))}/{m_iso.group(1)}"
 
+        rel_labels = []
+        for rv in rels.values():
+            for ref in (rv.get("data") or []):
+                lbl = included_lookup.get(f"{ref.get('type')}:{ref.get('id')}")
+                if isinstance(lbl, str):
+                    rel_labels.append(lbl.lower())
+        rel_blob = " ".join(rel_labels)
+
         if is_oas:
-            if oas_urgent_ids or oas_urgent_names:
-                is_match = (rg_id in oas_urgent_ids) or (name.lower() in oas_urgent_names)
-                if not is_match:
-                    continue
-                if not deadline_str:
-                    deadline_str = oas_deadlines.get(rg_id) or oas_deadlines.get(name.lower()) or ""
-            else:
-                if not deadline_str:
-                    continue
+            is_urgent = (
+                bool(deadline_str)
+                or attrs.get("isSpecialNeeds") is True
+                or any(k in rel_blob for k in ("priority", "rescue needed", "urgent", "at risk"))
+            )
         else:
             is_urgent = bool(deadline_str) or (
                 priority_raw.lower() not in ("", "0", "0.0", "none", "null", "low", "normal", "standard")
             )
-            if not is_urgent:
-                continue
+
+        if not is_urgent:
+            continue
 
         if deadline_str:
             badge = f"DEADLINE {deadline_str}"
@@ -1138,7 +1101,7 @@ def fetch_rescuegroups(cfg: dict, now_iso: str, page=None) -> list[dict]:
 
     print(f"  {cfg['name']} saved: {len(results)}", flush=True)
     return results
-
+    
 
 # ---------------------------------------------------------------------------
 # PORTAL 3: 24PETCONNECT BOARDS (Supports pagination + concurrent detail checks)
@@ -3215,9 +3178,6 @@ def run_shelter_scraper(page, cfg: dict, now_iso: str) -> list[dict]:
     if ptype == "stanislaus":
         return scrape_stanislaus_red(page, cfg, now_iso)
     if ptype == "rescuegroups":
-        if cfg.get("slug") == "oakland-animal-services":
-            api_dogs = fetch_rescuegroups(cfg, now_iso, page=page)
-            return api_dogs if api_dogs else scrape_oakland_oas(page, cfg, now_iso)
         return fetch_rescuegroups(cfg, now_iso)
     if ptype == "24petconnect":
         return scrape_24petconnect_shelter(page, cfg, now_iso)
@@ -3271,14 +3231,8 @@ def main():
     previous_dogs = load_previous_dogs()
     all_dogs = []
 
-    def uses_browser(s: dict) -> bool:
-        return (
-            s.get("portal_type") in BROWSER_PORTAL_TYPES
-            or s.get("slug") == "oakland-animal-services"
-        )
-
-    api_shelters = [s for s in selected_shelters if not uses_browser(s)]
-    browser_shelters = [s for s in selected_shelters if uses_browser(s)]
+    api_shelters = [s for s in selected_shelters if s.get("portal_type") not in BROWSER_PORTAL_TYPES]
+    browser_shelters = [s for s in selected_shelters if s.get("portal_type") in BROWSER_PORTAL_TYPES]
 
     browser = None
     page = None
