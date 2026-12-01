@@ -5,6 +5,11 @@ on:
     # Runs daily at 7:17 AM PST (15:17 UTC) to avoid top-of-the-hour GitHub cron drops
     - cron: "17 15 * * *"
   workflow_dispatch:
+    inputs:
+      dog_ids:
+        description: "Optional comma-separated dog IDs (leave blank for automatic)"
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -48,7 +53,14 @@ jobs:
           playwright install-deps chromium
 
       - name: Generate 9:16 Reel MP4 and Caption
-        run: python generate_reel.py
+        env:
+          CUSTOM_IDS: ${{ github.event.inputs.dog_ids }}
+        run: |
+          if [ -n "$CUSTOM_IDS" ]; then
+            python generate_reel.py --ids "$CUSTOM_IDS"
+          else
+            python generate_reel.py
+          fi
 
       - name: Upload Reel Artifact
         uses: actions/upload-artifact@v4
