@@ -43,6 +43,8 @@ jobs:
         run: playwright install --only-shell chromium
 
       - name: Scrape Direct CA Municipal Shelters
+        env:
+          RESCUEGROUPS_API_KEY: ${{ secrets.RESCUEGROUPS_API_KEY }}
         run: python fetch_dogs.py
 
       - name: Commit and push updated feed & SEO pages
