@@ -1000,7 +1000,9 @@ def fetch_rescuegroups(cfg: dict, now_iso: str) -> list[dict]:
         return []
 
     is_oas = cfg["slug"] == "oakland-animal-services"
-    oas_urgent_ids, oas_deadlines = get_oas_urgent_target_ids() if is_oas else (set(), {})
+    oas_urgent_ids, oas_urgent_names, oas_deadlines = (
+        get_oas_urgent_targets(page) if is_oas else (set(), set(), {})
+    )
 
     url = (
         f"https://api.rescuegroups.org/v5/public/orgs/{org_id}/animals/search/available/dogs"
@@ -1048,9 +1050,12 @@ def fetch_rescuegroups(cfg: dict, now_iso: str) -> list[dict]:
         rels = item.get("relationships") or {}
 
         rg_id = str(item.get("id") or "").strip()
-        aid = clean_space(str(attrs.get("rescueId") or rg_id))
-        listing_id = rg_id or aid
-        name = clean_space(attrs.get("name") or f"Dog #{aid}")
+        raw_rescue_id = clean_space(str(attrs.get("rescueId") or ""))
+        digits_rescue_id = re.sub(r"\D", "", raw_rescue_id)
+        aid = digits_rescue_id or raw_rescue_id or rg_id
+        listing_id = aid or rg_id
+        name = clean_space(attrs.get("name") or f"Dog #{listing_id}")
+        name_key = name.lower()
 
         priority_raw = str(attrs.get("priority") or "").strip()
         kill_date_raw = str(attrs.get("killDate") or attrs.get("reviewDate") or "").strip()
@@ -1062,16 +1067,21 @@ def fetch_rescuegroups(cfg: dict, now_iso: str) -> list[dict]:
                 deadline_str = f"{int(m_iso.group(2))}/{int(m_iso.group(3))}/{m_iso.group(1)}"
 
         if is_oas:
-            if oas_urgent_ids:
-                # Keep ONLY dogs currently on OAS's Rescue Needed page (Freddy, Orville, Lina, Kaden, Dan, Rocket)
-                if listing_id not in oas_urgent_ids and aid not in oas_urgent_ids:
+            if oas_urgent_ids or oas_urgent_names:
+                matched_id = bool({rg_id, raw_rescue_id, digits_rescue_id} & oas_urgent_ids)
+                matched_name = name_key in oas_urgent_names
+                if not (matched_id or matched_name):
                     continue
                 if not deadline_str:
-                    deadline_str = oas_deadlines.get(listing_id) or oas_deadlines.get(aid) or ""
+                    deadline_str = (
+                        oas_deadlines.get(digits_rescue_id)
+                        or oas_deadlines.get(rg_id)
+                        or oas_deadlines.get(name_key)
+                        or ""
+                    )
             else:
-                # Fallback if Rescue Needed page couldn't be parsed: require explicit killDate or High/Urgent priority
-                is_high_prio = priority_raw.lower() in ("high", "urgent", "critical", "1")
-                if not (deadline_str or is_high_prio):
+                # Fallback if OAS web page was unreachable: accept any non-blank/non-zero priority on RescueGroups
+                if not deadline_str and priority_raw.lower() in ("", "0", "0.0", "none", "null", "low", "normal"):
                     continue
         else:
             is_urgent = bool(deadline_str) or (priority_raw.lower() not in ("", "0", "0.0", "none", "null", "low", "normal", "standard"))
