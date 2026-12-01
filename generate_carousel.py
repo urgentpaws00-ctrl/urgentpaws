@@ -4,7 +4,6 @@ import json
 import os
 import re
 from datetime import datetime
-from zoneinfo import ZoneInfo
 from playwright.sync_api import sync_playwright
 
 from generate_reel import (
@@ -12,55 +11,45 @@ from generate_reel import (
     PT_TZ,
     clean_shelter_label,
     extract_display_name,
+    has_real_photo,
+    is_deadline_expired,
+    is_listing_still_active,
+    load_dogs_by_ids,
+    parse_deadline_days_away,
     select_reel_dogs,
 )
 
 OUTPUT_DIR = "carousel_slides"
 
-REEL_6_IDS = [
-    "stanislaus-a615933",
-    "sj-acs-a1411560",
-    "oas-22707504",
-    "24pc-ccst-a1053883",
-    "laas-a2307929",
-]
-
-
-def load_dogs_by_ids(target_ids: list[str]) -> list[dict]:
-    if not os.path.exists("dogs.json"):
-        raise FileNotFoundError("dogs.json not found. Run fetch_dogs.py first.")
-    with open("dogs.json", "r", encoding="utf-8") as f:
-        all_dogs = json.load(f)
-
-    by_id = {(d.get("id") or "").lower(): d for d in all_dogs}
-    by_aid = {(d.get("animal_id") or "").lower(): d for d in all_dogs}
-
-    matched: list[dict] = []
-    for tid in target_ids:
-        key = tid.lower().strip()
-        dog = by_id.get(key) or by_aid.get(key.split("-")[-1])
-        if dog:
-            matched.append(dog)
-    return matched
-
 
 def get_latest_reel_dogs(count: int = 5) -> list[dict]:
-    """Loads the exact dogs from the latest Reel (via reel_history.json or REEL_6_IDS fallback)."""
+    """Loads valid, active dogs with real photos from the latest Reel and backfills any dropped slots."""
+    valid_dogs: list[dict] = []
+
     if os.path.exists(HISTORY_FILE):
         try:
             with open(HISTORY_FILE, "r", encoding="utf-8") as f:
                 hist = json.load(f)
             recent_ids = (hist.get("dog_ids") or [])[-count:]
-            dogs = load_dogs_by_ids(recent_ids)
-            if len(dogs) == count:
-                return dogs
+            candidates = load_dogs_by_ids(recent_ids)
+            for d in candidates:
+                days_away = parse_deadline_days_away(d)
+                if is_deadline_expired(d, days_away):
+                    continue
+                if not has_real_photo(d):
+                    continue
+                if not is_listing_still_active(d):
+                    continue
+                valid_dogs.append(d)
         except Exception:
             pass
 
-    dogs = load_dogs_by_ids(REEL_6_IDS)
-    if dogs:
-        return dogs
-    return select_reel_dogs(count=count)
+    if len(valid_dogs) < count:
+        existing = {d.get("id") or d.get("animal_id") or "" for d in valid_dogs}
+        backfill = select_reel_dogs(count=count - len(valid_dogs), exclude_ids=existing)
+        valid_dogs.extend(backfill)
+
+    return valid_dogs[:count]
 
 
 def base_carousel_shell(body_html: str) -> str:
@@ -624,12 +613,16 @@ def main() -> None:
     parser.add_argument(
         "--ids",
         default="",
-        help="Optional comma-separated dog IDs (e.g. stanislaus-a615933,sj-acs-a1411560)",
+        help="Optional comma-separated dog IDs (e.g. stanislaus-a615933,sj-acs-a1417398)",
     )
     args = parser.parse_args()
 
     if args.ids.strip():
-        dogs = load_dogs_by_ids([x.strip() for x in args.ids.split(",") if x.strip()])
+        requested = [x.strip() for x in args.ids.split(",") if x.strip()]
+        dogs = load_dogs_by_ids(requested)
+        if len(dogs) < 5:
+            existing = {d.get("id") or d.get("animal_id") or "" for d in dogs}
+            dogs.extend(select_reel_dogs(count=5 - len(dogs), exclude_ids=existing))
     elif args.from_reel:
         dogs = get_latest_reel_dogs(count=5)
     else:
