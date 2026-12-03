@@ -206,7 +206,6 @@ def base_carousel_shell(body_html: str, bg_color: str = "#f5f5f4") -> str:
 def build_carousel_cover_html(dogs: list[dict]) -> str:
     now_pt = datetime.now(PT_TZ)
     tomorrow_label = (now_pt + timedelta(days=1)).strftime("%a, %b %d")
-    tomorrow_count = sum(1 for d in dogs if get_effective_days_away(d, now_pt) == 1)
 
     photos = [d.get("photo_url") for d in dogs if (d.get("photo_url") or "").startswith("http")][:4]
     while len(photos) < 4:
@@ -224,11 +223,7 @@ def build_carousel_cover_html(dogs: list[dict]) -> str:
             regions.append(loc)
     region_line = ", ".join(regions[:4]) if regions else "California Municipal Shelters"
 
-    headline = (
-        f"{tomorrow_count} Shelter Dogs Facing Tomorrow's Deadline"
-        if tomorrow_count >= 3
-        else f"{len(dogs)} Urgent Shelter Dogs Need Help Tomorrow"
-    )
+    headline = f"{len(dogs)} Urgent Shelter Dogs Need Help Tomorrow"
 
     return base_carousel_shell(f"""
   <style>
