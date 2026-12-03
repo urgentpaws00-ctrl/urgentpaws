@@ -2,16 +2,21 @@ name: Generate Daily 4:5 Carousel
 
 on:
   schedule:
-    # Runs daily at 9:35 AM PT (17:35 UTC) right after generate-reel.yml
-    - cron: "35 17 * * *"
+    # Runs daily at 5:35 PM PST / 6:35 PM PDT (01:35 UTC) to capture next-day euthanasia deadlines
+    - cron: "35 1 * * *"
   workflow_dispatch:
     inputs:
       dog_ids:
-        description: "Optional comma-separated dog IDs (leave blank for top 10 deadline dogs)"
+        description: "Optional comma-separated dog IDs (leave blank for top 10 next-day deadline dogs)"
         required: false
         default: ""
       include_reel_dogs:
         description: "Allow dogs already featured in the latest Reel"
+        type: boolean
+        required: false
+        default: false
+      include_today:
+        description: "Include same-day deadline dogs after 5:00 PM PT"
         type: boolean
         required: false
         default: false
@@ -67,15 +72,22 @@ jobs:
         env:
           CUSTOM_IDS: ${{ github.event.inputs.dog_ids }}
           INCLUDE_REEL_DOGS: ${{ github.event.inputs.include_reel_dogs }}
+          INCLUDE_TODAY: ${{ github.event.inputs.include_today }}
           DOG_COUNT: ${{ github.event.inputs.dog_count }}
         run: |
           COUNT_ARG="${DOG_COUNT:-10}"
+          EXTRA_FLAGS=""
+          if [ "$INCLUDE_REEL_DOGS" != "true" ]; then
+            EXTRA_FLAGS="$EXTRA_FLAGS --exclude-reel"
+          fi
+          if [ "$INCLUDE_TODAY" = "true" ]; then
+            EXTRA_FLAGS="$EXTRA_FLAGS --include-today"
+          fi
+
           if [ -n "$CUSTOM_IDS" ]; then
-            python generate_carousel.py --ids "$CUSTOM_IDS" --count "$COUNT_ARG"
-          elif [ "$INCLUDE_REEL_DOGS" = "true" ]; then
-            python generate_carousel.py --count "$COUNT_ARG"
+            python generate_carousel.py --ids "$CUSTOM_IDS" --count "$COUNT_ARG" $EXTRA_FLAGS
           else
-            python generate_carousel.py --exclude-reel --count "$COUNT_ARG"
+            python generate_carousel.py --count "$COUNT_ARG" $EXTRA_FLAGS
           fi
 
       - name: Upload carousel slides as downloadable artifact
