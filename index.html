@@ -16,7 +16,6 @@
 <body class="bg-neutral-100 text-neutral-900 min-h-screen flex flex-col">
   <header class="bg-white/95 backdrop-blur border-b border-neutral-200 sticky top-0 z-30">
     <div class="w-full px-3.5 sm:px-6 lg:px-8 py-2.5 sm:py-3.5">
-      <!-- Top Brand Row -->
       <div class="relative flex items-center justify-between gap-2">
         <a href="./" class="flex items-center gap-2 min-w-0">
           <img src="logo.png" alt="UrgentPaws logo" class="w-7 h-7 sm:w-8 sm:h-8 rounded-lg object-contain shrink-0" onerror="this.style.display='none'" />
@@ -55,7 +54,6 @@
           </button>
         </div>
 
-        <!-- Floating Mobile Burger Popover (does not push header height) -->
         <nav
           id="mobileNavDrawer"
           aria-label="Mobile navigation"
@@ -68,9 +66,7 @@
         </nav>
       </div>
 
-      <!-- Quick Role Pills + Search & Dropdown Filters -->
       <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2 sm:gap-2.5 pt-2 sm:pt-3">
-        <!-- Single-row horizontal pills on mobile, standard wrap on sm+ -->
         <div class="flex items-center gap-1.5 overflow-x-auto sm:flex-wrap shrink-0" role="group" aria-label="Filter by action">
           <button type="button" data-role="ALL" class="role-pill shrink-0 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full text-xs font-semibold bg-neutral-900 text-white">
             All Urgent
@@ -87,7 +83,6 @@
         </div>
 
         <div id="filterBar" class="grid grid-cols-1 sm:grid-cols-12 gap-2 flex-1 lg:ml-6">
-          <!-- Search + Mobile Filters Toggle Button on one compact row -->
           <div id="searchWrap" class="flex items-center gap-2 sm:col-span-4">
             <input
               id="searchInput"
@@ -111,7 +106,6 @@
             </button>
           </div>
 
-          <!-- Dropdowns: hidden by default on mobile until toggled, always visible on sm+ -->
           <div id="dropdownGroup" class="hidden sm:grid sm:col-span-8 sm:grid-cols-12 gap-2">
             <select id="stateFilter" aria-label="Filter by state" class="hidden sm:col-span-2 w-full rounded-lg border border-neutral-300 bg-white px-2.5 py-2 text-sm truncate">
               <option value="ALL">All States</option>
@@ -146,7 +140,6 @@
   </header>
 
   <main class="w-full px-3.5 sm:px-6 lg:px-8 py-3.5 sm:py-5 flex-1">
-    <!-- Top Collapsible Foster Explainer Banner -->
     <details class="group rounded-xl border border-neutral-200 bg-white px-4 py-3 mb-3.5 shadow-2xs">
       <summary class="flex items-center justify-between gap-2 cursor-pointer list-none text-xs sm:text-sm font-semibold text-neutral-900 select-none">
         <span>New to fostering? How Rescue Only vs. Public Adoption works</span>
@@ -183,7 +176,6 @@
     <div id="dogGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-4"></div>
   </main>
 
-  <!-- Shared Foster / Rescue Pull Modal -->
   <div
     id="fosterModal"
     role="dialog"
@@ -192,7 +184,7 @@
     class="hidden fixed inset-0 z-50 bg-neutral-950/70 p-4 items-center justify-center"
     onclick="if (event.target === this) closeFosterModal()"
   >
-    <div class="w-full max-w-lg rounded-2xl border border-neutral-200 bg-white p-5 sm:p-6 shadow-xl text-neutral-900">
+    <div class="w-full max-w-lg rounded-2xl border border-neutral-200 bg-white p-5 sm:p-6 shadow-xl text-neutral-900 max-h-[90vh] overflow-y-auto">
       <div class="flex items-start justify-between gap-3 pb-3 border-b border-neutral-200">
         <div>
           <span id="fosterModalBadge" class="inline-block rounded-full bg-red-100 text-red-900 text-[11px] font-bold px-2.5 py-0.5 mb-1.5"></span>
@@ -307,23 +299,22 @@
       }
     }
 
-    function formatLocation(dog) {
-      const cityState = [dog.city, dog.state].filter(Boolean).join(', ');
-      return dog.county ? `${cityState} (${dog.county} Co.)`.replace(/^ \(/, '(') : cityState;
-    }
-
-    function formatAge(isoStr) {
-      if (!isoStr) return '';
-      const ts = new Date(isoStr).getTime();
-      if (Number.isNaN(ts)) return '';
-      const diffHrs = Math.max(0, Math.floor((Date.now() - ts) / 3600000));
-      if (diffHrs < 1) return 'Verified just now';
-      if (diffHrs < 24) return `Verified ${diffHrs}h ago`;
-      const days = Math.floor(diffHrs / 24);
-      return `Updated ${days}d ago`;
+    function cleanBreedText(breed) {
+      return String(breed || '')
+        .replace(/^(?:(?:black|white|brown|tan|gray|grey|brindle|red|fawn|blue|gold|golden|cream|yellow|chocolate|silver|tricolor|tri-color|sable|merle|spotted|buff)(?:\s+(?:and|&|with|\/)\s+(?:black|white|brown|tan|gray|grey|brindle|red|fawn|blue|gold|golden|cream|yellow|chocolate|silver))?)\s+/i, '')
+        .trim();
     }
 
     function isDeadlinePassed(dog) {
+      if (dog.deadline_iso) {
+        const tz = sheltersBySlug[dog.shelter_slug]?.timezone || 'America/Los_Angeles';
+        try {
+          const todayInShelterTz = new Date().toLocaleDateString('en-CA', { timeZone: tz });
+          return dog.deadline_iso < todayInShelterTz;
+        } catch {
+          return dog.deadline_iso < new Date().toLocaleDateString('en-CA');
+        }
+      }
       const deadlineMatch = `${dog.deadline_or_urgency || ''} ${dog.urgency_type || ''}`.match(/\b(\d{1,2})\/(\d{1,2})\/(\d{2,4})\b/);
       if (!deadlineMatch) return false;
       const yr = deadlineMatch[3].length === 2 ? `20${deadlineMatch[3]}` : deadlineMatch[3];
@@ -346,11 +337,26 @@
 
     function inferReasonTag(dog) {
       if (dog.reason_tag) return dog.reason_tag;
-      const blob = `${dog.urgency_type || ''} ${dog.deadline_or_urgency || ''} ${dog.transport_note || ''}`.toLowerCase();
-      if (/\b(medical|uri|upper respiratory|injur|fracture|mass|parvo|heartworm|sick|orange|blue)\b/.test(blob)) return 'Medical';
+      const blob = `${dog.urgency_type || ''} ${dog.deadline_or_urgency || ''} ${dog.shelter_notes || ''} ${dog.transport_note || ''}`.toLowerCase();
+      if (/\b(medical|uri|upper respiratory|injur|fracture|mass|parvo|heartworm|sick|orange|blue|u-medical)\b/.test(blob)) return 'Medical';
       if (/\b(behavior|behaviour|kennel stress|fearful|reactive|bite|handling|timid|undersocialized|u-behavior)\b/.test(blob)) return 'Behavioral';
       if (/\b(length of stay|u-los|space|capacity|overcrowded|greatest risk)\b/.test(blob)) return 'Space / Time';
       return 'Urgent Deadline';
+    }
+
+    function inferPlacementLabel(dog) {
+      if (Array.isArray(dog.placement_labels) && dog.placement_labels.length > 0) {
+        return dog.placement_labels[0];
+      }
+      const note = `${dog.shelter_notes || ''} ${dog.transport_note || ''}`.toLowerCase();
+      if (/\b(another dog|dog[- ]selective|dog[- ]reactive|no other dogs|only dog|attack on another)\b/.test(note)) return 'Only Pet Home';
+      if (/\b(bite|redirected|level\s*[2-4]|handling sensitivity|snap)\b/.test(note)) return 'Experienced Handler';
+      if (/\b(uri|upper respiratory|kennel cough|contagious|parvo)\b/.test(note)) return 'Pet-Free / Isolation';
+      if (/\b(fearful|timid|shut down|kennel stress|undersocialized|lunging)\b/.test(note)) return 'Quiet Decompression';
+      const reason = inferReasonTag(dog);
+      if (reason === 'Medical') return 'Medical Care';
+      if (reason === 'Behavioral') return 'Behavioral';
+      return '';
     }
 
     function inferRegion(dog) {
@@ -362,6 +368,23 @@
       if (/oakland|san jose|contra costa|alameda|santa clara|san francisco/.test(blob)) return 'Bay Area';
       if (/sacramento|bradshaw|stanislaus|modesto|fresno|kern|bakersfield/.test(blob)) return 'Central Valley & NorCal';
       return 'California';
+    }
+
+    function formatModalNotesHtml(dog) {
+      const rawNotes = (dog.shelter_notes || dog.transport_note || '').trim();
+      if (!rawNotes) return '';
+      const lines = rawNotes
+        .split(/\r?\n|\s*\|\s*|\s*•\s*/)
+        .map(s => s.trim())
+        .filter(Boolean);
+      if (!lines.length) return '';
+      const paragraphs = lines.map(line => `<p class="text-xs text-neutral-800 leading-relaxed">${escapeHtml(line)}</p>`).join('');
+      return `
+        <div class="rounded-xl bg-neutral-50 border border-neutral-200 p-3 space-y-1.5">
+          <p class="text-[11px] font-bold uppercase tracking-wider text-neutral-500">Shelter Notes &amp; Deadlines</p>
+          ${paragraphs}
+        </div>
+      `;
     }
 
     function openFosterModal(index) {
@@ -381,8 +404,9 @@
       const region = inferRegion(dog);
       const shelterCfg = sheltersBySlug[dog.shelter_slug] || {};
       const listingUrl = safeUrl(dog.listing_url);
+      const notesBlockHtml = formatModalNotesHtml(dog);
 
-      badgeEl.textContent = rescueOnly ? `Rescue Only • Flagged: ${reasonTag}` : `Open to Public • Flagged: ${reasonTag}`;
+      badgeEl.textContent = rescueOnly ? `Rescue Only — ${reasonTag}` : `Open to Public — ${reasonTag}`;
       titleEl.textContent = `How to Help ${name}${aid ? ` (#${aid})` : ''}`;
 
       if (rescueOnly) {
@@ -407,6 +431,7 @@
         const mailtoHref = rescueEmail ? `mailto:${encodeURIComponent(rescueEmail)}?subject=${mailtoSubject}&body=${mailtoBody}` : '';
 
         bodyEl.innerHTML = `
+          ${notesBlockHtml}
           <div class="rounded-xl bg-red-50 border border-red-200 p-3 text-red-950">
             <p class="font-bold mb-1">1. If you can foster for 2 to 4 weeks:</p>
             <p class="text-xs leading-relaxed">
@@ -464,6 +489,7 @@
         }
       } else {
         bodyEl.innerHTML = `
+          ${notesBlockHtml}
           <div class="rounded-xl bg-neutral-50 border border-neutral-200 p-3 text-neutral-800">
             <p class="font-bold text-neutral-900 mb-1">Open for direct public adoption or shelter foster</p>
             <p class="text-xs leading-relaxed">
@@ -516,10 +542,10 @@
 
     function matchesUrgency(dog, filterVal) {
       if (!filterVal || filterVal === 'ALL') return true;
-      const blob = `${dog.deadline_or_urgency || ''} ${dog.urgency_type || ''} ${dog.transport_note || ''}`.toLowerCase();
+      const blob = `${dog.deadline_or_urgency || ''} ${dog.urgency_type || ''} ${dog.shelter_notes || ''} ${dog.transport_note || ''}`.toLowerCase();
 
       if (filterVal === 'deadline') {
-        return /euthanasia|final call|deadline|out of time|needs rescue final|red list/.test(blob);
+        return Boolean(dog.deadline_iso) || /euthanasia|final call|deadline|out of time|needs rescue final|red list/.test(blob);
       }
       if (filterVal === 'behavior') {
         return /\b(u-behavior|behavior|behaviour|fearful|reactive|barrier|kennel stress|escalating stress|handling|selective|guarding)\b/.test(blob);
@@ -544,6 +570,10 @@
     }
 
     function getDeadlineTimestamp(dog) {
+      if (dog.deadline_iso) {
+        const ts = new Date(`${dog.deadline_iso}T23:59:00`).getTime();
+        if (!Number.isNaN(ts)) return ts;
+      }
       const text = `${dog.deadline_or_urgency || ''} ${dog.urgency_type || ''}`;
       const match = text.match(/\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/);
       if (!match) return Number.POSITIVE_INFINITY;
@@ -559,18 +589,7 @@
         year += 1;
       }
 
-      let hours = 23;
-      let minutes = 59;
-      const timeMatch = text.match(/\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i);
-      if (timeMatch) {
-        hours = parseInt(timeMatch[1], 10);
-        minutes = timeMatch[2] ? parseInt(timeMatch[2], 10) : 0;
-        const mer = timeMatch[3].toLowerCase();
-        if (mer === 'pm' && hours < 12) hours += 12;
-        if (mer === 'am' && hours === 12) hours = 0;
-      }
-
-      return new Date(year, month - 1, day, hours, minutes, 0).getTime();
+      return new Date(year, month - 1, day, 23, 59, 0).getTime();
     }
 
     function updateMobileFilterBadge() {
@@ -854,8 +873,8 @@
 
       const activeShelterObj = shelterSlug !== 'ALL' ? sheltersBySlug[shelterSlug] : null;
       const scopeSuffix = activeShelterObj
-        ? ` · ${activeShelterObj.short_name || activeShelterObj.name}`
-        : (county !== 'ALL' ? ` · ${county} County` : '');
+        ? ` — ${activeShelterObj.short_name || activeShelterObj.name}`
+        : (county !== 'ALL' ? ` — ${county} County` : '');
       document.getElementById('countLabel').textContent =
         `${filtered.length} ${filtered.length === 1 ? 'dog' : 'dogs'} shown${scopeSuffix}`;
 
@@ -878,91 +897,94 @@
         const dogUid = escapeHtml(d.id || d.animal_id || '');
         const name = escapeHtml(d.name || 'Unnamed');
         const animalId = escapeHtml(d.animal_id || '');
-        const breed = escapeHtml(d.breed || '');
+        const breed = escapeHtml(cleanBreedText(d.breed || ''));
         const shelter = escapeHtml(d.shelter || 'Municipal Shelter');
-        const locStr = escapeHtml(formatLocation(d));
-        const ageLabel = escapeHtml(formatAge(d.updated_at || d.last_checked));
         const rawDeadline = d.deadline_or_urgency || 'Urgent';
         const deadline = escapeHtml(rawDeadline);
-        const isDeadline = /euthanasia|final call|deadline|out of time|needs rescue final|red list/i.test(rawDeadline);
+        const isDeadline = Boolean(d.deadline_iso) || /euthanasia|final call|deadline|out of time|needs rescue final|red list/i.test(rawDeadline);
         const badgeStyle = isDeadline
-          ? 'bg-red-100 text-red-800'
-          : 'bg-amber-100 text-amber-900';
+          ? 'bg-red-600 text-white'
+          : 'bg-amber-100 text-amber-950';
 
-        const rawUrgencyType = (d.urgency_type || '').replace(/\s*\(6 Shelters\)/i, '').trim();
-        const rawNeedsType = (d.needs_type || '').trim();
-        const rawReasonTag = inferReasonTag(d);
-        const rawTransportNote = /^active on laas/i.test(d.transport_note || '') ? '' : (d.transport_note || '').trim();
+        const rescueOnly = isRescueOnlyDog(d);
+        const eligibilityLabel = rescueOnly ? 'Rescue Only' : 'Foster / Adopt';
+        const eligibilityStyle = rescueOnly
+          ? 'bg-rose-50 border border-rose-200 text-rose-900'
+          : 'bg-emerald-50 border border-emerald-200 text-emerald-900';
 
-        const topBadgeLower = rawDeadline.toLowerCase();
-        const showReasonPill = rawReasonTag !== 'Urgent Deadline' || !/euthanasia|final call|deadline|alert/i.test(topBadgeLower);
-        const showUrgencyPill = rawUrgencyType && !topBadgeLower.includes(rawUrgencyType.toLowerCase()) && rawUrgencyType.toLowerCase() !== rawReasonTag.toLowerCase();
-
-        const urgencyType = escapeHtml(showUrgencyPill ? rawUrgencyType : '');
-        const needsType = escapeHtml(rawNeedsType);
-        const reasonTag = escapeHtml(showReasonPill ? rawReasonTag : '');
-        const transportNote = escapeHtml(rawTransportNote);
-        const details = escapeHtml([breed, d.age, d.size].filter(Boolean).join(' | '));
+        const fitLabel = escapeHtml(inferPlacementLabel(d));
+        const details = escapeHtml([breed, d.age, d.size].filter(Boolean).join(', '));
         const photoUrl = safeUrl(d.photo_url);
         const listingUrl = safeUrl(d.listing_url);
 
         return `
           <article class="rounded-xl border border-neutral-200 bg-white overflow-hidden flex flex-col justify-between shadow-2xs">
             <div>
-              ${d.photo_url ? `<img src="${photoUrl}" alt="${name}" loading="lazy" class="w-full aspect-[4/3] object-cover object-[center_20%] bg-neutral-200" />` : ''}
+              <div class="relative bg-neutral-200">
+                ${d.photo_url
+                  ? `<img src="${photoUrl}" alt="${name}" loading="lazy" class="w-full aspect-[4/3] object-cover object-[center_20%]" />`
+                  : `<div class="w-full aspect-[4/3] flex items-center justify-center text-xs text-neutral-500">Photo on Shelter Listing</div>`
+                }
+                <span class="absolute top-2.5 left-2.5 rounded-full ${badgeStyle} px-2.5 py-1 text-[11px] font-bold tracking-wide uppercase shadow-sm">
+                  ${deadline}
+                </span>
+              </div>
+
               <div class="p-4">
-                <div class="flex flex-wrap items-start justify-between gap-2">
-                  <div class="min-w-0">
-                    <h2 class="text-lg font-bold leading-snug">${name}</h2>
-                    ${details ? `<p class="text-xs font-medium text-neutral-500 mt-0.5">${details}</p>` : ''}
-                  </div>
-                  <span class="rounded-lg ${badgeStyle} px-2.5 py-1 text-xs font-semibold leading-snug break-words max-w-full">
-                    ${deadline}
-                  </span>
+                <div class="flex items-baseline justify-between gap-2">
+                  <h2 class="text-lg font-bold leading-snug truncate">${name}</h2>
+                  ${animalId ? `
+                    <div class="flex items-center gap-1.5 shrink-0">
+                      <span class="text-xs font-mono font-semibold text-neutral-600">#${animalId}</span>
+                      <button
+                        type="button"
+                        onclick="copyAnimalId(this, '${animalId}')"
+                        class="text-[11px] font-medium text-neutral-500 underline hover:text-neutral-950"
+                      >
+                        Copy
+                      </button>
+                    </div>
+                  ` : ''}
                 </div>
 
-                ${animalId ? `
-                  <div class="mt-2.5 flex items-center gap-2">
-                    <span class="text-xs font-mono font-semibold bg-neutral-100 text-neutral-800 px-2 py-0.5 rounded">
-                      ID: ${animalId}
+                ${details ? `<p class="text-xs font-medium text-neutral-600 mt-1">${details}</p>` : ''}
+                <p class="text-xs text-neutral-500 mt-1 truncate">${shelter}</p>
+
+                <div class="flex items-center gap-1.5 mt-3 overflow-hidden">
+                  <span class="rounded-md ${eligibilityStyle} px-2 py-0.5 text-xs font-semibold whitespace-nowrap">
+                    ${eligibilityLabel}
+                  </span>
+                  ${fitLabel ? `
+                    <span class="rounded-md bg-neutral-100 border border-neutral-200 text-neutral-800 px-2 py-0.5 text-xs font-medium whitespace-nowrap truncate">
+                      ${fitLabel}
                     </span>
-                    <button
-                      type="button"
-                      onclick="copyAnimalId(this, '${animalId}')"
-                      class="text-xs font-medium text-neutral-600 underline hover:text-neutral-950"
-                    >
-                      Copy ID
-                    </button>
-                  </div>
-                ` : ''}
-
-                <p class="text-sm font-medium text-neutral-800 mt-2.5">${shelter}</p>
-                ${locStr ? `<p class="text-xs text-neutral-500">${locStr}</p>` : ''}
-                ${ageLabel ? `<p class="text-xs text-neutral-400 mt-0.5">${ageLabel}</p>` : ''}
-
-                <div class="flex flex-wrap gap-1.5 mt-3">
-                  ${reasonTag ? `<span class="rounded-md bg-rose-50 border border-rose-200 text-rose-900 px-2 py-0.5 text-xs font-medium">Flagged: ${reasonTag}</span>` : ''}
-                  ${urgencyType ? `<span class="rounded-md bg-amber-50 border border-amber-200 text-amber-900 px-2 py-0.5 text-xs font-medium">${urgencyType}</span>` : ''}
-                  ${needsType ? `<span class="rounded-md bg-neutral-100 text-neutral-800 px-2 py-0.5 text-xs font-medium">${needsType}</span>` : ''}
-                  ${transportNote ? `<span class="rounded-md bg-sky-50 border border-sky-200 text-sky-900 px-2 py-0.5 text-xs font-medium">${transportNote}</span>` : ''}
+                  ` : ''}
                 </div>
               </div>
             </div>
 
             <div class="px-4 pb-4 pt-1 flex flex-col gap-2">
-              <a href="${listingUrl}" target="_blank" rel="noopener noreferrer"
-                 class="block w-full text-center rounded-full bg-neutral-900 text-white text-xs font-semibold py-2.5 px-4 hover:bg-neutral-800">
-                View Shelter / Rescue Listing
-              </a>
+              <button
+                type="button"
+                onclick="openFosterModal(${idx})"
+                class="w-full text-center rounded-full bg-neutral-900 text-white text-xs font-semibold py-2.5 px-4 hover:bg-neutral-800 transition"
+              >
+                Foster / Pull Info
+              </button>
               <div class="grid grid-cols-2 gap-2">
-                <button type="button"
-                        onclick="openFosterModal(${idx})"
-                        class="w-full text-center rounded-full bg-red-50 text-red-900 border border-red-200 text-xs font-semibold py-2 px-3 hover:bg-red-100 transition">
-                  Foster / Pull Info
-                </button>
-                <button type="button"
-                        onclick="shareDogById(this, '${dogUid}')"
-                        class="w-full text-center rounded-full bg-white text-neutral-900 border border-neutral-300 text-xs font-semibold py-2 px-3 hover:bg-neutral-100 transition">
+                <a
+                  href="${listingUrl}"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="w-full text-center rounded-full bg-white text-neutral-900 border border-neutral-300 text-xs font-semibold py-2 px-3 hover:bg-neutral-100 transition"
+                >
+                  Official Listing
+                </a>
+                <button
+                  type="button"
+                  onclick="shareDogById(this, '${dogUid}')"
+                  class="w-full text-center rounded-full bg-white text-neutral-900 border border-neutral-300 text-xs font-semibold py-2 px-3 hover:bg-neutral-100 transition"
+                >
                   Share Dog
                 </button>
               </div>
