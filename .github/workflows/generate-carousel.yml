@@ -7,14 +7,18 @@ on:
   workflow_dispatch:
     inputs:
       dog_ids:
-        description: "Optional comma-separated dog IDs (leave blank to match latest Reel)"
+        description: "Optional comma-separated dog IDs (leave blank for top 10 deadline dogs)"
         required: false
         default: ""
-      use_new_dogs:
-        description: "Select 5 fresh dogs instead of matching the latest Reel"
+      include_reel_dogs:
+        description: "Allow dogs already featured in the latest Reel"
         type: boolean
         required: false
         default: false
+      dog_count:
+        description: "Number of dogs to include (default: 10)"
+        required: false
+        default: "10"
 
 permissions:
   contents: write
@@ -62,14 +66,16 @@ jobs:
       - name: Generate 4:5 Carousel slides & caption
         env:
           CUSTOM_IDS: ${{ github.event.inputs.dog_ids }}
-          USE_NEW_DOGS: ${{ github.event.inputs.use_new_dogs }}
+          INCLUDE_REEL_DOGS: ${{ github.event.inputs.include_reel_dogs }}
+          DOG_COUNT: ${{ github.event.inputs.dog_count }}
         run: |
+          COUNT_ARG="${DOG_COUNT:-10}"
           if [ -n "$CUSTOM_IDS" ]; then
-            python generate_carousel.py --ids "$CUSTOM_IDS"
-          elif [ "$USE_NEW_DOGS" = "true" ]; then
-            python generate_carousel.py
+            python generate_carousel.py --ids "$CUSTOM_IDS" --count "$COUNT_ARG"
+          elif [ "$INCLUDE_REEL_DOGS" = "true" ]; then
+            python generate_carousel.py --count "$COUNT_ARG"
           else
-            python generate_carousel.py --from-reel
+            python generate_carousel.py --exclude-reel --count "$COUNT_ARG"
           fi
 
       - name: Upload carousel slides as downloadable artifact
