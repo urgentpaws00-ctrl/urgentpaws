@@ -59,17 +59,14 @@ MONTH_MAP = {
 }
 
 DEADLINE_TEXT_PATTERNS = [
-    # Labeled numeric dates: "Last day to take animal: 12/2/26", "Scheduled Euthanasia Date: 12/03/2026", "Needs Placement By: 12/05/2026"
     re.compile(
         r"(?:last\s+day\s+to\s+take(?:\s+animal)?|scheduled\s+euthanasia\s+date|euth(?:anasia)?\s+date|needs\s+placement\s+by|final\s+(?:exit\s+)?deadline|must\s+exit(?:\s+shelter)?\s+by|exit\s+deadline|euth(?:anasia)?\s+list|deadline)[:\s-]*(?:(?:Mon|Tue|Tues|Wed|Thu|Thurs|Fri|Sat|Sun)[a-z]*,?\s*)?(\d{1,2}/\d{1,2}(?:/\d{2,4})?)",
         re.IGNORECASE,
     ),
-    # Named month dates: "Deadline: December 4, 2026", "Euth scheduled Dec 3"
     re.compile(
         r"(?:last\s+day\s+to\s+take(?:\s+animal)?|scheduled\s+euthanasia\s+date|euth(?:anasia)?(?:\s+scheduled|\s+date)?|needs\s+placement\s+by|must\s+exit\s+by|final\s+call|deadline)[:\s-]*(?:(?:Mon|Tue|Tues|Wed|Thu|Thurs|Fri|Sat|Sun)[a-z]*,?\s*)?((?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\.?\s+\d{1,2}(?:,?\s+\d{2,4})?)",
         re.IGNORECASE,
     ),
-    # ISO dates: "Deadline: 2026-12-04"
     re.compile(
         r"(?:last\s+day\s+to\s+take(?:\s+animal)?|scheduled\s+euthanasia\s+date|euth(?:anasia)?\s+date|needs\s+placement\s+by|must\s+exit\s+by|deadline)[:\s-]*(\d{4}-\d{2}-\d{2})",
         re.IGNORECASE,
@@ -78,6 +75,18 @@ DEADLINE_TEXT_PATTERNS = [
 
 RELATIVE_DEADLINE_RE = re.compile(
     r"(must\s+exit\s+by\s+[^.;\n]+|final\s+call[^.;\n]*|today\s+at\s+\d{1,2}(?::\d{2})?\s*(?:am|pm)|tomorrow\s+at\s+\d{1,2}(?::\d{2})?\s*(?:am|pm))",
+    re.IGNORECASE,
+)
+
+PLACEMENT_RULES = [
+    (re.compile(r"\b(another\s+dog|dog[- ]selective|dog[- ]reactive|no\s+other\s+dogs|only\s+dog|attack\s+on\s+another)\b", re.I), "Only Pet Home"),
+    (re.compile(r"\b(bite|redirected|level\s*[2-4]|handling\s+sensitivity|snap|muzzle\s+punch)\b", re.I), "Experienced Handler"),
+    (re.compile(r"\b(uri|upper\s+respiratory|kennel\s+cough|contagious|parvo)\b", re.I), "Pet-Free / Isolation"),
+    (re.compile(r"\b(fearful|timid|shut\s+down|kennel\s+stress|undersocialized|lunging)\b", re.I), "Quiet Decompression"),
+]
+
+COLOR_PREFIX_RE = re.compile(
+    r"^(?:(?:black|white|brown|tan|gray|grey|brindle|red|fawn|blue|gold|golden|cream|yellow|chocolate|silver|tricolor|tri-color|sable|merle|spotted|buff)(?:\s+(?:and|&|with|/)\s+(?:black|white|brown|tan|gray|grey|brindle|red|fawn|blue|gold|golden|cream|yellow|chocolate|silver))?)\s+",
     re.IGNORECASE,
 )
 
@@ -165,21 +174,21 @@ LAAS_ALERT_BOARDS = [
     },
     {
         "label": "LAAS Urgent Needs Alert",
-        "badge": "URGENT NEEDS ALERT",
+        "badge": "URGENT NEEDS",
         "urgency_type": "Escalating Kennel Stress",
         "is_euth_view": False,
         "base_url": "https://petharbor.com/results.asp?WHERE=type_DOG&searchtype=ALL&friends=1&samaritans=1&nosuccess=0&rows=200&imght=120&imgres=thumb&view=sysadm.v_lact_alert_yellow2&start=3&SHELTERLIST=%27LACT%27,%27LACT1%27,%27LACT4%27,%27LACT3%27,%27LACT2%27,%27LACT5%27,%27LACT6%27&OrderBy=shelter",
     },
     {
         "label": "LAAS Orange Alert (Urgent Medical)",
-        "badge": "ORANGE MEDICAL ALERT",
+        "badge": "URGENT MEDICAL",
         "urgency_type": "Urgent Medical",
         "is_euth_view": False,
         "base_url": "https://petharbor.com/results.asp?searchtype=ALL&start=3&friends=1&samaritans=1&nosuccess=0&orderby=shelter&rows=200&imght=120&imgres=Detail&view=sysadm.v_lact_alert_orange&shelterlist=%27LACT%27,%27LACT1%27,%27LACT4%27,%27LACT3%27,%27LACT2%27,%27LACT5%27,%27LACT6%27&where=type_DOG",
     },
     {
         "label": "LAAS Blue Alert (Severe Medical)",
-        "badge": "BLUE MEDICAL ALERT",
+        "badge": "SEVERE MEDICAL",
         "urgency_type": "Severe Medical",
         "is_euth_view": False,
         "base_url": "https://petharbor.com/results.asp?WHERE=type_DOG&searchtype=ALL&friends=1&samaritans=1&nosuccess=0&rows=200&imght=120&imgres=thumb&view=sysadm.v_lact_alert_blue&start=3&SHELTERLIST=%27LACT%27,%27LACT1%27,%27LACT4%27,%27LACT3%27,%27LACT2%27,%27LACT5%27,%27LACT6%27&OrderBy=shelter",
@@ -337,7 +346,7 @@ PROGRAMMATIC_SEO_LANDERS = [
         "h1": "501(c)(3) Rescue Pull Only Shelter Dogs in California",
         "meta_desc": "Live feed of California municipal shelter dogs restricted to approved 501(c)(3) rescue partners (OC RESQ-BHV, LA County DACC Rescue Only & AP-KHOA, LAAS New Hope, SBCT).",
         "intro": "At-risk dogs designated Rescue Pull Only due to medical or behavioral holds. Approved 501(c)(3) rescue organizations can email the shelter rescue coordinator directly with the Animal ID to place a hold.",
-        "filter_fn": lambda d: "rescue pull only" in (d.get("needs_type") or "").lower(),
+        "filter_fn": lambda d: "rescue" in (d.get("needs_type") or "").lower() and "only" in (d.get("needs_type") or "").lower(),
     },
     {
         "slug": "foster-urgent-shelter-dogs-california",
@@ -382,8 +391,21 @@ def clean_space(text: str) -> str:
     return re.sub(r"\s+", " ", (text or "")).strip()
 
 
+def clean_breed_label(breed: str) -> str:
+    s = clean_space(breed).rstrip(".")
+    s = COLOR_PREFIX_RE.sub("", s).strip()
+    return s
+
+
+def derive_placement_labels(raw_note: str) -> list[str]:
+    labels: list[str] = []
+    for pattern, label in PLACEMENT_RULES:
+        if pattern.search(raw_note or "") and label not in labels:
+            labels.append(label)
+    return labels[:2]
+
+
 def is_clean_meta(val: str, max_len: int = 55) -> bool:
-    """Rejects promo banners or runaway HTML text captured during profile parsing."""
     s = clean_space(val)
     if not s or len(s) > max_len:
         return False
@@ -416,13 +438,11 @@ def is_active_flag(val) -> bool:
 
 
 def parse_flexible_date_to_iso(raw_str: str, ref_dt: datetime | None = None) -> str:
-    """Converts MM/DD, MM/DD/YY, MM/DD/YYYY, YYYY-MM-DD, or Month DD into YYYY-MM-DD."""
     if not raw_str:
         return ""
     s = clean_space(raw_str).rstrip(".,;:")
     now_pt = (ref_dt or datetime.now(timezone.utc)).astimezone(ZoneInfo("America/Los_Angeles"))
 
-    # 1. ISO YYYY-MM-DD
     m_iso = re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})", s)
     if m_iso:
         try:
@@ -431,7 +451,6 @@ def parse_flexible_date_to_iso(raw_str: str, ref_dt: datetime | None = None) -> 
         except ValueError:
             return ""
 
-    # 2. Numeric MM/DD or MM/DD/YY(YY)
     m_num = re.fullmatch(r"(\d{1,2})/(\d{1,2})(?:/(\d{2,4}))?", s)
     if m_num:
         month, day = int(m_num.group(1)), int(m_num.group(2))
@@ -442,7 +461,6 @@ def parse_flexible_date_to_iso(raw_str: str, ref_dt: datetime | None = None) -> 
             year = now_pt.year
             try:
                 candidate = datetime(year, month, day).date()
-                # Handle Dec -> Jan year rollover
                 if (now_pt.date() - candidate).days > 180:
                     year += 1
             except ValueError:
@@ -452,7 +470,6 @@ def parse_flexible_date_to_iso(raw_str: str, ref_dt: datetime | None = None) -> 
         except ValueError:
             return ""
 
-    # 3. Named month: "Dec 3", "December 4, 2026"
     m_mon = re.fullmatch(r"([A-Za-z]+)\.?\s+(\d{1,2})(?:,?\s+(\d{2,4}))?", s)
     if m_mon:
         mon_num = MONTH_MAP.get(m_mon.group(1).lower())
@@ -479,7 +496,6 @@ def parse_flexible_date_to_iso(raw_str: str, ref_dt: datetime | None = None) -> 
 
 
 def format_short_display_date(iso_str: str) -> str:
-    """Formats YYYY-MM-DD as M/D/YY for compact card badges."""
     if not iso_str:
         return ""
     try:
@@ -490,10 +506,6 @@ def format_short_display_date(iso_str: str) -> str:
 
 
 def extract_universal_deadline(dog: dict, ref_dt: datetime | None = None) -> tuple[str, str]:
-    """
-    Scans all descriptive fields on a dog record for an explicit or relative deadline.
-    Returns (deadline_iso, deadline_raw).
-    """
     existing_iso = clean_space(str(dog.get("deadline_iso") or ""))
     existing_raw = clean_space(str(dog.get("deadline_raw") or ""))
     if existing_iso:
@@ -504,6 +516,7 @@ def extract_universal_deadline(dog: dict, ref_dt: datetime | None = None) -> tup
         for k in (
             "deadline_or_urgency",
             "urgency_type",
+            "shelter_notes",
             "transport_note",
             "notes",
             "medical_notes",
@@ -535,7 +548,6 @@ def resolve_record_name(
     dom_heading: str = "",
     fallback_prefix: str = "",
 ) -> str:
-    """Extracts a clean dog name from JSON fields, DOM headings, or card text lines."""
     candidates: list[str] = []
 
     if item:
@@ -583,7 +595,6 @@ def load_shelters() -> list[dict]:
 
 
 def is_deadline_expired(dog: dict, shelter_tz: str, now_utc: datetime) -> bool:
-    """Checks explicit ISO or MM/DD/YY(YY) deadlines against the shelter's local date."""
     try:
         local_today = now_utc.astimezone(ZoneInfo(shelter_tz)).date()
     except Exception:
@@ -611,7 +622,6 @@ def is_deadline_expired(dog: dict, shelter_tz: str, now_utc: datetime) -> bool:
 
 
 def is_preserved_record_stale(dog: dict, now_utc: datetime, max_days: int = MAX_PRESERVED_DAYS) -> bool:
-    """Returns True if a carried-over record hasn't been verified within max_days."""
     ts_str = dog.get("last_checked") or dog.get("updated_at") or ""
     if not ts_str:
         return False
@@ -634,7 +644,6 @@ def load_previous_dogs() -> list[dict]:
 
 
 def wait_for_petconnect_cards(page, timeout_ms: int = 7000) -> None:
-    """Waits for 24PetConnect cards on the main frame or any embedded iframe."""
     try:
         page.wait_for_selector(PETCONNECT_CARD_SELECTOR, timeout=timeout_ms)
         return
@@ -707,7 +716,6 @@ def find_petconnect_cards_across_frames(page) -> list[dict]:
 
 
 def fetch_24petconnect_detail_http(dog: dict) -> tuple[dict, str, str, bool]:
-    """Fetches a 24PetConnect detail page over HTTP for concurrent inspection."""
     url = dog.get("listing_url") or ""
     if not url:
         return (dog, "", "", False)
@@ -747,7 +755,6 @@ def fetch_24petconnect_detail_http(dog: dict) -> tuple[dict, str, str, bool]:
 
 
 def parse_sbct_detail(body: str) -> dict | None:
-    """Filters SBCT 24PetConnect detail pages to hard-deadline, rescue-only, or foster-urgent dogs."""
     clean_text = clean_space(body)
     if not clean_text:
         return None
@@ -796,13 +803,15 @@ def parse_sbct_detail(body: str) -> dict | None:
     if training_match:
         note_parts.append(training_match.group(0))
 
+    full_note = clean_space(" ".join(note_parts))
     out = {
         "deadline_iso": deadline_iso,
         "deadline_raw": deadline_raw,
         "deadline_or_urgency": badge,
         "urgency_type": urgency_type,
         "needs_type": needs_type,
-        "transport_note": clean_space(" ".join(note_parts))[:180],
+        "shelter_notes": full_note[:400],
+        "transport_note": "",
     }
     if parsed_name and is_clean_meta(parsed_name, 35):
         out["name"] = parsed_name
@@ -890,6 +899,8 @@ def scrape_stanislaus_red(page, cfg: dict, now_iso: str) -> list[dict]:
         if href.startswith("mailto:") or href.startswith("javascript:"):
             href = url
 
+        shelter_note = clean_space(f"{days_str}. Must exit by Tue COB / Wed 6:30am if Final Call.") if is_final_call else days_str
+
         rec = {
             "id": f"stanislaus-{aid.lower()}",
             "shelter_slug": cfg["slug"],
@@ -907,7 +918,8 @@ def scrape_stanislaus_red(page, cfg: dict, now_iso: str) -> list[dict]:
             "deadline_iso": "",
             "deadline_raw": "Must exit by Tue COB / Wed 6:30am" if is_final_call else "",
             "needs_type": "Rescue Pull Only" if is_rescue_only else "Rescue Pull, Foster, or Adopt",
-            "transport_note": clean_space(f"{days_str}. Must exit by Tue COB / Wed 6:30am if Final Call.") if is_final_call else days_str,
+            "shelter_notes": shelter_note,
+            "transport_note": "",
             "raw_text": clean_space(txt)[:400],
             "photo_url": item.get("img") or "",
             "listing_url": href,
@@ -1051,7 +1063,7 @@ def scrape_oakland_oas(page, cfg: dict, now_iso: str) -> list[dict]:
                     continue
                 else:
                     breed_parts.append(p)
-            breed = ", ".join(breed_parts).rstrip(".")
+            breed = clean_breed_label(", ".join(breed_parts))
 
         date_m = DATE_PATTERN.search(f"{ribbon_txt} {txt}")
         deadline_iso = ""
@@ -1094,7 +1106,8 @@ def scrape_oakland_oas(page, cfg: dict, now_iso: str) -> list[dict]:
             "deadline_iso": deadline_iso,
             "deadline_raw": deadline_raw,
             "needs_type": "Rescue Pull Only" if is_rescue_only else "Rescue Pull, Foster, or Adopt",
-            "transport_note": meta_line[:140],
+            "shelter_notes": meta_line[:220],
+            "transport_note": "",
             "raw_text": clean_space(f"{ribbon_txt} {txt}")[:400],
             "photo_url": c.get("img") or "",
             "listing_url": detail_url,
@@ -1138,13 +1151,10 @@ def fetch_rescuegroups(cfg: dict, now_iso: str, page=None) -> list[dict]:
 
     pictures_by_id = {}
     breeds_by_id = {}
-    included_lookup = {}
     for inc in payload.get("included", []):
         inc_type = inc.get("type") or ""
         inc_id = str(inc.get("id") or "")
         attrs = inc.get("attributes") or {}
-        if inc_type and inc_id:
-            included_lookup[f"{inc_type}:{inc_id}"] = attrs.get("name") or attrs
         if inc_type == "pictures":
             pic_url = (
                 (attrs.get("original") or {}).get("url")
@@ -1204,18 +1214,16 @@ def fetch_rescuegroups(cfg: dict, now_iso: str, page=None) -> list[dict]:
 
         breed_refs = (rels.get("breeds") or {}).get("data") or []
         breed_names = [breeds_by_id[str(b["id"])] for b in breed_refs if str(b.get("id")) in breeds_by_id]
-        breed = clean_space(attrs.get("breedString") or " / ".join(breed_names))
+        breed = clean_breed_label(attrs.get("breedString") or " / ".join(breed_names))
 
         age = clean_space(attrs.get("ageGroup") or attrs.get("ageString") or "")
         size_curr = attrs.get("sizeCurrent")
         size = f"{int(round(float(size_curr)))} lbs" if size_curr else clean_space(attrs.get("sizeGroup") or "")
-        sex = clean_space(attrs.get("sex") or "")
         desc_plain = clean_space(
             html.unescape(re.sub(r"<[^>]+>", " ", attrs.get("descriptionText") or attrs.get("descriptionHtml") or ""))
         )
         is_rescue_only = bool(RESCUE_ONLY_PATTERN.search(desc_plain))
 
-        meta_bits = [b for b in [age, sex, breed] if b]
         listing_url = (
             f"https://www.oaklandanimalservices.org/rescue-needed/animal?animalId={listing_id}"
             if is_oas
@@ -1239,7 +1247,8 @@ def fetch_rescuegroups(cfg: dict, now_iso: str, page=None) -> list[dict]:
             "deadline_iso": deadline_iso,
             "deadline_raw": f"Deadline {deadline_str}" if deadline_str else "",
             "needs_type": "Rescue Pull Only" if is_rescue_only else "Rescue Pull, Foster, or Adopt",
-            "transport_note": ", ".join(meta_bits)[:140],
+            "shelter_notes": desc_plain[:350],
+            "transport_note": "",
             "raw_text": desc_plain[:400],
             "photo_url": photo_url,
             "listing_url": listing_url,
@@ -1343,7 +1352,7 @@ def scrape_24petconnect_shelter(page, cfg: dict, now_iso: str) -> list[dict]:
             if not name or name.upper() == animal_id:
                 name = f"Dog {animal_id}"
 
-            breed = extract_field(txt, ("Breed",))
+            breed = clean_breed_label(extract_field(txt, ("Breed",)))
             age = extract_field(txt, ("Age",))
             reason = extract_field(txt, ("Reason for Rescue", "Substatus"))
             status = extract_field(txt, ("Status",))
@@ -1362,7 +1371,6 @@ def scrape_24petconnect_shelter(page, cfg: dict, now_iso: str) -> list[dict]:
 
             urgency_type = default_urgency
             badge = default_badge
-            note = reason
             is_rescue_only = bool(RESCUE_ONLY_PATTERN.search(status + " " + txt + " " + default_badge))
             needs = "Rescue Pull Only" if is_rescue_only else "Rescue Pull or Adopt"
 
@@ -1396,7 +1404,8 @@ def scrape_24petconnect_shelter(page, cfg: dict, now_iso: str) -> list[dict]:
                 "deadline_iso": "",
                 "deadline_raw": "",
                 "needs_type": needs,
-                "transport_note": note,
+                "shelter_notes": reason,
+                "transport_note": "",
                 "raw_text": clean_space(txt)[:400],
                 "photo_url": photo_url,
                 "listing_url": href,
@@ -1466,9 +1475,9 @@ def scrape_24petconnect_shelter(page, cfg: dict, now_iso: str) -> list[dict]:
                     dog["deadline_raw"] = raw_dl[:60]
                     dog["urgency_type"] = "Euthanasia / Exit Deadline"
 
-                note_match = re.search(r"More Info:\s*([^\n\r]{10,220})", body, re.IGNORECASE)
+                note_match = re.search(r"More Info:\s*([^\n\r]{10,260})", body, re.IGNORECASE)
                 if note_match:
-                    dog["transport_note"] = clean_space(note_match.group(1))[:180]
+                    dog["shelter_notes"] = clean_space(note_match.group(1))[:350]
 
                 iso, raw_dl = extract_universal_deadline(dog)
                 if iso:
@@ -1494,12 +1503,59 @@ def scrape_24petconnect_shelter(page, cfg: dict, now_iso: str) -> list[dict]:
 # ---------------------------------------------------------------------------
 # PORTAL 4: LA ANIMAL SERVICES (6 CITY SHELTERS) - NEW HOPE ALERT BOARDS
 # ---------------------------------------------------------------------------
-def parse_laas_euth_cell(cell_text: str) -> dict:
+def parse_laas_cell_fields(cell_text: str, is_euth_view: bool = False) -> dict:
     """
-    Extracts structured deadline & rescue-only fields directly from LAAS
-    sysadm.v_lact_alert_euth results table cells.
+    Extracts structured branch, age, weight, breed, deadlines, rescue-only status,
+    and behavioral/medical reason from LAAS PetHarbor sysadm cells.
     """
     clean_text = clean_space(cell_text)
+
+    branch_m = re.search(
+        r"Shelter:\s*(East Valley|West Valley|West L\.?A\.?|West Los Angeles|South L\.?A\.?|South Los Angeles|Harbor|North Central)",
+        clean_text,
+        re.IGNORECASE,
+    )
+    shelter_name = ""
+    if branch_m:
+        branch_clean = (
+            branch_m.group(1)
+            .replace("SOUTH L.A.", "South LA")
+            .replace("WEST L.A.", "West LA")
+            .title()
+        )
+        shelter_name = f"LA Animal Services ({branch_clean})"
+
+    age_m = re.search(
+        r"Age:\s*([0-9]+\s*YRS?(?:,\s*[0-9]+\s*MOS?)?|[0-9]+\s*MOS?|[0-9]+\s*WKS?)",
+        clean_text,
+        re.IGNORECASE,
+    )
+    weight_m = re.search(r"Weight:\s*(\d+(?:\.\d+)?)\s*LBS?", clean_text, re.IGNORECASE)
+    breed_m = re.search(
+        r"\bA\d{6,8}\s*-\s*(?:MALE|FEMALE|NEUTERED|SPAYED),\s*([^.]+)\.",
+        clean_text,
+        re.IGNORECASE,
+    )
+    since_m = re.search(
+        r"been\s+at\s+the\s+shelter\s+since\s+(\d{1,2}/\d{1,2}/\d{2,4})",
+        clean_text,
+        re.IGNORECASE,
+    )
+
+    if not is_euth_view:
+        note_bits = [f"In shelter since {since_m.group(1)}"] if since_m else []
+        return {
+            "deadline_iso": "",
+            "scheduled_euth_iso": "",
+            "deadline_raw": "",
+            "is_rescue_only": None,
+            "at_risk_category": "",
+            "shelter": shelter_name,
+            "age": clean_space(age_m.group(1)).title() if age_m else "",
+            "size": f"{weight_m.group(1)} lbs" if weight_m else "",
+            "breed": clean_breed_label(breed_m.group(1)).title() if breed_m else "",
+            "shelter_notes": ". ".join(note_bits),
+        }
 
     last_day_m = re.search(
         r"Last\s+day\s+to\s+take\s+animal:\s*(\d{1,2}/\d{1,2}/\d{2,4})",
@@ -1521,22 +1577,6 @@ def parse_laas_euth_cell(cell_text: str) -> dict:
         clean_text,
         re.IGNORECASE,
     )
-    shelter_m = re.search(
-        r"Shelter:\s*([A-Z.\s]+?)(?=\s+Age:|\s+Weight:|\s+Scheduled)",
-        clean_text,
-        re.IGNORECASE,
-    )
-    age_m = re.search(
-        r"Age:\s*([0-9]+\s*YRS?(?:,\s*[0-9]+\s*MOS?)?|[0-9]+\s*MOS?|[0-9]+\s*WKS?)",
-        clean_text,
-        re.IGNORECASE,
-    )
-    weight_m = re.search(r"Weight:\s*(\d+(?:\.\d+)?)\s*LBS?", clean_text, re.IGNORECASE)
-    breed_m = re.search(
-        r"\bA\d{6,8}\s*-\s*(?:MALE|FEMALE|NEUTERED|SPAYED),\s*([^.]+)\.",
-        clean_text,
-        re.IGNORECASE,
-    )
     reason_m = re.search(
         r"Reason\s+for\s+euthanasia:\s*(.+?)(?=\s+At\s+Risk\s+Category:|\s+Last\s+day\s+to\s+take)",
         clean_text,
@@ -1545,19 +1585,21 @@ def parse_laas_euth_cell(cell_text: str) -> dict:
 
     last_day_iso = parse_flexible_date_to_iso(last_day_m.group(1)) if last_day_m else ""
     euth_date_iso = parse_flexible_date_to_iso(euth_date_m.group(1)) if euth_date_m else ""
-
-    # Effective exit deadline is "Last day to take animal" if listed, else scheduled euth date
     primary_iso = last_day_iso or euth_date_iso
+
     raw_parts = []
     if last_day_m:
         raw_parts.append(f"Last day to take: {last_day_m.group(1).rstrip('.')}")
     if euth_date_m:
-        raw_parts.append(f"Scheduled euth: {euth_date_m.group(1).rstrip('.')}")
+        raw_parts.append(f"Scheduled euthanasia: {euth_date_m.group(1).rstrip('.')}")
 
-    shelter_name = ""
-    if shelter_m:
-        branch_raw = clean_space(shelter_m.group(1)).replace("L.A.", "LA").title()
-        shelter_name = f"LA Animal Services ({branch_raw})"
+    modal_notes = []
+    if raw_parts:
+        modal_notes.append("\n".join(raw_parts))
+    if category_m:
+        modal_notes.append(f"At Risk Category: {category_m.group(1).upper()}")
+    if reason_m:
+        modal_notes.append(clean_space(reason_m.group(1)))
 
     return {
         "deadline_iso": primary_iso,
@@ -1568,8 +1610,8 @@ def parse_laas_euth_cell(cell_text: str) -> dict:
         "shelter": shelter_name,
         "age": clean_space(age_m.group(1)).title() if age_m else "",
         "size": f"{weight_m.group(1)} lbs" if weight_m else "",
-        "breed": clean_space(breed_m.group(1)).title() if breed_m else "",
-        "euth_reason": clean_space(reason_m.group(1))[:180] if reason_m else "",
+        "breed": clean_breed_label(breed_m.group(1)).title() if breed_m else "",
+        "shelter_notes": "\n".join(modal_notes)[:450],
     }
 
 
@@ -1599,9 +1641,7 @@ def enrich_laas_from_petharbor(dog: dict) -> bool:
                         dog["name"] = parsed_name
 
                 if RESCUE_ONLY_PATTERN.search(plain):
-                    dog["needs_type"] = "New Hope Rescue Pull Only"
-                    if "rescue organizations only" not in (dog.get("transport_note") or "").lower():
-                        dog["transport_note"] = f"{dog.get('transport_note', '')} • Rescue Organizations Only".strip(" •")
+                    dog["needs_type"] = "Rescue Pull Only"
 
                 m_branch = re.search(
                     r"\b(East Valley|West Valley|West Los Angeles|West LA|South Los Angeles|South LA|Harbor|North Central)\b",
@@ -1617,7 +1657,7 @@ def enrich_laas_from_petharbor(dog: dict) -> bool:
 
                 m_breed = re.search(r"\bBreed\s+([^\n]+?)(?=\s+Lifestage\b|\s+Care Status\b|\s+Medical\b)", plain, re.IGNORECASE)
                 if m_breed and not dog.get("breed") and is_clean_meta(m_breed.group(1), 45):
-                    dog["breed"] = clean_space(m_breed.group(1))
+                    dog["breed"] = clean_breed_label(m_breed.group(1))
 
                 m_stage = re.search(r"\bLifestage\s+([^\n]+?)(?=\s+Care Status\b|\s+Medical\b|\s+Sex\b)", plain, re.IGNORECASE)
                 if m_stage and not dog.get("age") and is_clean_meta(m_stage.group(1), 25):
@@ -1662,10 +1702,10 @@ def enrich_laas_from_petharbor(dog: dict) -> bool:
     if not dog.get("breed"):
         m_breed = re.search(r"\bMy name is\s+[^.]+?\s+and I am (?:a|an)\s+([^.]+)\.", ph_plain, re.IGNORECASE)
         if m_breed and is_clean_meta(m_breed.group(1), 45):
-            dog["breed"] = clean_space(m_breed.group(1))
+            dog["breed"] = clean_breed_label(m_breed.group(1))
 
     if RESCUE_ONLY_PATTERN.search(ph_plain):
-        dog["needs_type"] = "New Hope Rescue Pull Only"
+        dog["needs_type"] = "Rescue Pull Only"
 
     return dog.get("name") != before_name
 
@@ -1675,7 +1715,6 @@ def scrape_laas_newhope_alerts(page, cfg: dict, now_iso: str) -> list[dict]:
     results = []
     seen_ids = set()
 
-    # LAAS_ALERT_BOARDS scrapes v_lact_alert_euth FIRST so deadline dates & Rescue-Only flags take priority
     for board in LAAS_ALERT_BOARDS:
         board_count = 0
         for page_num in range(1, 6):
@@ -1700,7 +1739,6 @@ def scrape_laas_newhope_alerts(page, cfg: dict, now_iso: str) -> list[dict]:
                     for (const tr of trs) {
                         const txt = (tr.innerText || "").trim();
                         if (!/\\bA\\d{6,8}\\b/i.test(txt)) continue;
-                        // Skip outer layout wrapper tables that contain nested rows with animal IDs
                         const hasChildIdRow = Array.from(tr.querySelectorAll("tr")).some(
                             sub => /\\bA\\d{6,8}\\b/i.test(sub.innerText || "")
                         );
@@ -1737,65 +1775,41 @@ def scrape_laas_newhope_alerts(page, cfg: dict, now_iso: str) -> list[dict]:
                 seen_ids.add(animal_id)
                 new_on_page += 1
 
-                cells = [clean_space(c) for c in (r.get("cells") or []) if clean_space(c)]
-                euth_meta = parse_laas_euth_cell(txt) if board.get("is_euth_view") else {}
+                parsed_meta = parse_laas_cell_fields(txt, is_euth_view=bool(board.get("is_euth_view")))
 
                 name = ""
-                breed = euth_meta.get("breed") or ""
-                age = euth_meta.get("age") or ""
-                size = euth_meta.get("size") or ""
-                shelter_loc = euth_meta.get("shelter") or "LA Animal Services"
+                breed = parsed_meta.get("breed") or ""
+                age = parsed_meta.get("age") or ""
+                size = parsed_meta.get("size") or ""
+                shelter_loc = parsed_meta.get("shelter") or "LA Animal Services"
 
-                if cells:
-                    raw_cells = [c for c in (r.get("cells") or []) if clean_space(c)]
-                    info_cell = next((c for c in raw_cells if animal_id in c), raw_cells[0] if raw_cells else "")
+                raw_cells = [c for c in (r.get("cells") or []) if clean_space(c)]
+                if raw_cells:
+                    info_cell = next((c for c in raw_cells if animal_id in c), raw_cells[0])
                     non_empty_lines = [clean_space(ln) for ln in info_cell.splitlines() if clean_space(ln)]
-                    first_line = non_empty_lines[0] if non_empty_lines else cells[0]
+                    first_line = non_empty_lines[0] if non_empty_lines else clean_space(raw_cells[0])
 
                     name_clean = re.sub(r"\(?\bA\d{6,8}\b\)?", "", first_line).strip(" -()")
                     if is_clean_meta(name_clean, 35) and name_clean.upper() != "LAAS":
                         name = name_clean.title() if name_clean.isupper() else name_clean
 
-                    for cell in cells:
-                        if shelter_loc == "LA Animal Services" and any(
-                            s in cell.lower()
-                            for s in ("east valley", "west valley", "west la", "south la", "south l.a.", "harbor", "north central", "chesterfield")
-                        ):
-                            branch_clean = cell.replace("SOUTH L.A.", "South LA").replace("WEST L.A.", "West LA")
-                            shelter_loc = f"LA Animal Services ({branch_clean.title()})"
-                        elif not age and re.search(r"\b\d+\s*(yr|year|mo|month|wk|week)", cell, re.IGNORECASE) and len(cell) < 35:
-                            age = cell
-                        elif not breed and any(
-                            b in cell.lower()
-                            for b in ("pit", "terrier", "shepherd", "husky", "mix", "retriever", "chihuahua", "hound", "rottweiler", "bulldog", "boxer", "poodle", "malinois", "doberman")
-                        ) and len(cell) < 45:
-                            breed = cell
-
                 if not name:
                     extracted = extract_field(txt, ("Meet", "Name"))
                     name = extracted if is_clean_meta(extracted, 35) else f"LAAS {animal_id}"
 
-                deadline_iso = euth_meta.get("deadline_iso") or ""
-                deadline_raw = euth_meta.get("deadline_raw") or ""
+                deadline_iso = parsed_meta.get("deadline_iso") or ""
+                deadline_raw = parsed_meta.get("deadline_raw") or ""
                 if deadline_iso:
                     badge = f"DEADLINE {format_short_display_date(deadline_iso)}"
-                    urgency_type = f"Scheduled Euthanasia ({format_short_display_date(euth_meta.get('scheduled_euth_iso') or deadline_iso)})"
+                    urgency_type = f"Scheduled Euthanasia ({format_short_display_date(parsed_meta.get('scheduled_euth_iso') or deadline_iso)})"
                 else:
                     badge = board["badge"]
                     urgency_type = board["urgency_type"]
 
-                is_ro = euth_meta.get("is_rescue_only")
+                is_ro = parsed_meta.get("is_rescue_only")
                 if is_ro is None:
                     is_ro = bool(RESCUE_ONLY_PATTERN.search(txt))
-                needs_type = "New Hope Rescue Pull Only" if is_ro else "New Hope Rescue Pull or Adopt"
-
-                note_bits = []
-                if deadline_raw:
-                    note_bits.append(deadline_raw)
-                if euth_meta.get("at_risk_category"):
-                    note_bits.append(f"Category {euth_meta['at_risk_category']}")
-                if euth_meta.get("euth_reason"):
-                    note_bits.append(euth_meta["euth_reason"])
+                needs_type = "Rescue Pull Only" if is_ro else "Rescue Pull or Adopt"
 
                 results.append({
                     "id": f"laas-{animal_id.lower()}",
@@ -1814,7 +1828,8 @@ def scrape_laas_newhope_alerts(page, cfg: dict, now_iso: str) -> list[dict]:
                     "deadline_iso": deadline_iso,
                     "deadline_raw": deadline_raw,
                     "needs_type": needs_type,
-                    "transport_note": " • ".join(note_bits)[:220],
+                    "shelter_notes": parsed_meta.get("shelter_notes") or "",
+                    "transport_note": "",
                     "raw_text": clean_space(txt)[:600],
                     "photo_url": r.get("img") or "",
                     "listing_url": href or f"https://www.laanimalservices.com/pet/{animal_id.lower()}",
@@ -1823,7 +1838,6 @@ def scrape_laas_newhope_alerts(page, cfg: dict, now_iso: str) -> list[dict]:
                 })
                 board_count += 1
 
-            # Stop pagination if fewer than a full page was returned
             if new_on_page < 150:
                 break
 
@@ -1885,7 +1899,7 @@ def fetch_sanjose_arcgis(cfg: dict, now_iso: str) -> list[dict]:
 
         aid = clean_space(str(attrs.get("ANIMALID") or attrs.get("OBJECTID") or ""))
         name = clean_space(str(attrs.get("PETNAME") or f"San Jose {aid}"))
-        breed = clean_space(str(attrs.get("BREED") or ""))
+        breed = clean_breed_label(str(attrs.get("BREED") or ""))
         age = clean_space(str(attrs.get("PETAGE") or ""))
         size = clean_space(str(attrs.get("PETSIZE") or ""))
         weight = clean_space(str(attrs.get("PETWEIGHT") or ""))
@@ -1931,7 +1945,8 @@ def fetch_sanjose_arcgis(cfg: dict, now_iso: str) -> list[dict]:
             "deadline_iso": "",
             "deadline_raw": "",
             "needs_type": needs,
-            "transport_note": " | ".join(note_parts),
+            "shelter_notes": ", ".join(note_parts),
+            "transport_note": "",
             "raw_text": clean_space(f"{combined_flags} {attrs.get('MEMO') or ''}")[:400],
             "photo_url": photo_url,
             "listing_url": direct_url,
@@ -1953,7 +1968,6 @@ def fetch_sanjose_arcgis(cfg: dict, now_iso: str) -> list[dict]:
 # PORTAL 6: OC ANIMAL CARE - PUBLIC RESCUE TRACK PORTAL
 # ---------------------------------------------------------------------------
 def _extract_dict_records(obj, out: list[dict]) -> None:
-    """Recursively collects dict items from nested JSON payloads."""
     if isinstance(obj, list):
         for item in obj:
             _extract_dict_records(item, out)
@@ -2047,7 +2061,7 @@ def scrape_oc_rescuetrack(page, cfg: dict, now_iso: str) -> list[dict]:
         seen_ids.add(aid)
 
         name = resolve_record_name(item, aid, fallback_prefix="OC Animal Care")
-        breed = clean_space(str(item.get("PrimaryBreed") or item.get("Breed") or item.get("breed") or ""))
+        breed = clean_breed_label(str(item.get("PrimaryBreed") or item.get("Breed") or item.get("breed") or ""))
         if NON_DOG_PATTERN.search(breed):
             continue
         age = clean_space(str(item.get("Age") or item.get("age") or ""))
@@ -2065,7 +2079,7 @@ def scrape_oc_rescuetrack(page, cfg: dict, now_iso: str) -> list[dict]:
             badge = "OC RESQ-BHV"
             urgency_type = "OC Rescue Track — Behavioral (RESQ-BHV)"
         elif "MED" in code_upper:
-            badge = "OC MEDICAL"
+            badge = "URGENT MEDICAL"
             urgency_type = "OC Rescue Track — Medical"
         elif code_upper and code_upper != "RESQ":
             badge = f"OC {code_upper}"[:28]
@@ -2076,8 +2090,6 @@ def scrape_oc_rescuetrack(page, cfg: dict, now_iso: str) -> list[dict]:
 
         note_clean = clean_space(str(item.get("Memo") or item.get("Notes") or item.get("Reason") or item.get("Description") or ""))
         raw_due = clean_space(str(item.get("DueDate") or item.get("Deadline") or item.get("EuthDate") or item.get("ReviewDate") or ""))
-        contact_hint = "Rescue desk: rescue@occr.ocgov.com"
-        full_note = f"{note_clean} • {contact_hint}".strip(" •") if note_clean else contact_hint
 
         rec = {
             "id": f"ocac-{aid.lower()}",
@@ -2096,7 +2108,8 @@ def scrape_oc_rescuetrack(page, cfg: dict, now_iso: str) -> list[dict]:
             "deadline_iso": parse_flexible_date_to_iso(raw_due[:10]) if raw_due else "",
             "deadline_raw": f"Deadline {raw_due[:10]}" if raw_due else "",
             "needs_type": "Rescue Pull Only",
-            "transport_note": full_note[:180],
+            "shelter_notes": note_clean[:350],
+            "transport_note": "",
             "raw_text": clean_space(f"{note_clean} {raw_due}")[:400],
             "photo_url": f"https://petadoption.oc.gov/rescuetrackportal/thumbs/servicethumb2.php?tab=special&detailid={aid}",
             "listing_url": f"https://petadoption.oc.gov/rescuetrackportal/#/specialdetail/detail/{aid}",
@@ -2336,7 +2349,7 @@ def scrape_lacounty_dacc(page, cfg: dict, now_iso: str) -> list[dict]:
             if atype != "DOG":
                 continue
 
-            breed = clean_space(str(item.get("breed") or item.get("primaryBreed") or ""))
+            breed = clean_breed_label(str(item.get("breed") or item.get("primaryBreed") or ""))
             if NON_DOG_PATTERN.search(breed):
                 continue
 
@@ -2367,7 +2380,7 @@ def scrape_lacounty_dacc(page, cfg: dict, now_iso: str) -> list[dict]:
             size = f"{int(round(float(wt)))} lbs" if wt else clean_space(str(item.get("animalSize") or ""))
 
             center = str(item.get("location") or item.get("animalCareCenter") or "")
-            shelter_label, center_email = format_dacc_care_center(center)
+            shelter_label, _ = format_dacc_care_center(center)
             photo = resolve_dacc_photo(item, dom_match.get("imgs") or [])
             detail_url = clean_space(str(item.get("detailUrl") or dom_match.get("href") or "")) or (
                 f"{target_search_url.split('?')[0]}?animalCareCenter=ALL&animalType=DOG&sex=ALL&breed=ALL&animalAge=ALL&animalSize=ALL&animalStatus=ALL&animalID={aid}"
@@ -2376,7 +2389,7 @@ def scrape_lacounty_dacc(page, cfg: dict, now_iso: str) -> list[dict]:
             memo_blob = clean_space(
                 " ".join(
                     str(item.get(k) or "")
-                    for k in ("memo", "Memo", "notes", "Notes", "behaviorNotes", "medicalNotes", "kennelSubStat", "outcomeDate")
+                    for k in ("memo", "Memo", "notes", "Notes", "behaviorNotes", "medicalNotes", "kennelSubStat")
                 )
             )
             raw_due = clean_space(str(item.get("dueDate") or item.get("euthDate") or item.get("deadlineDate") or ""))
@@ -2398,7 +2411,8 @@ def scrape_lacounty_dacc(page, cfg: dict, now_iso: str) -> list[dict]:
                 "deadline_iso": parse_flexible_date_to_iso(raw_due[:10]) if raw_due else "",
                 "deadline_raw": f"Deadline {raw_due[:10]}" if raw_due else "",
                 "needs_type": needs,
-                "transport_note": f"Rescue desk: {center_email}" if center_email else f"Status: {badge}",
+                "shelter_notes": memo_blob[:350],
+                "transport_note": "",
                 "raw_text": f"{memo_blob} {dom_match.get('text') or ''}"[:500],
                 "photo_url": photo,
                 "listing_url": detail_url,
@@ -2461,7 +2475,7 @@ def infer_shelter_slug(dog: dict, shelters_by_county: dict[str, str]) -> str:
 
 
 def enrich_dog_for_fosters(dog: dict, shelter_cfg: dict | None = None) -> dict:
-    """Adds plain-English reason_tag, is_rescue_only, region, rescue_email, and normalized deadlines."""
+    """Adds plain-English reason_tag, placement_labels, is_rescue_only, region, rescue_email, and normalized deadlines."""
     iso, raw_dl = extract_universal_deadline(dog)
     dog["deadline_iso"] = iso
     dog["deadline_raw"] = raw_dl
@@ -2469,9 +2483,18 @@ def enrich_dog_for_fosters(dog: dict, shelter_cfg: dict | None = None) -> dict:
     if iso and "DEADLINE" not in (dog.get("deadline_or_urgency") or "").upper():
         dog["deadline_or_urgency"] = f"DEADLINE {format_short_display_date(iso)}"
 
+    # Translate legacy LAAS color badges if carried over from previous dogs.json
+    badge_up = (dog.get("deadline_or_urgency") or "").upper()
+    if "ORANGE MEDICAL" in badge_up:
+        dog["deadline_or_urgency"] = "URGENT MEDICAL"
+    elif "BLUE MEDICAL" in badge_up:
+        dog["deadline_or_urgency"] = "SEVERE MEDICAL"
+    elif "URGENT NEEDS ALERT" in badge_up:
+        dog["deadline_or_urgency"] = "URGENT NEEDS"
+
     blob = " ".join(
         str(dog.get(k) or "")
-        for k in ("needs_type", "urgency_type", "deadline_or_urgency", "deadline_raw", "transport_note", "notes", "medical_notes", "behavior_notes", "raw_text")
+        for k in ("needs_type", "urgency_type", "deadline_or_urgency", "deadline_raw", "shelter_notes", "transport_note", "notes", "medical_notes", "behavior_notes", "raw_text")
     ).lower()
 
     is_rescue_only = bool(RESCUE_ONLY_PATTERN.search(blob))
@@ -2485,6 +2508,10 @@ def enrich_dog_for_fosters(dog: dict, shelter_cfg: dict | None = None) -> dict:
     else:
         reason_tag = "Urgent Deadline"
 
+    placement_labels = derive_placement_labels(
+        f"{dog.get('shelter_notes') or ''} {dog.get('transport_note') or ''} {dog.get('raw_text') or ''}"
+    )
+
     shelter_haystack = f"{dog.get('shelter', '')} {dog.get('city', '')} {dog.get('county', '')}".lower()
     region = "California"
     rescue_email = ""
@@ -2495,7 +2522,7 @@ def enrich_dog_for_fosters(dog: dict, shelter_cfg: dict | None = None) -> dict:
             break
 
     if not rescue_email:
-        note_email = re.search(r"[\w.+-]+@[\w-]+\.[\w.-]+", str(dog.get("transport_note") or ""))
+        note_email = re.search(r"[\w.+-]+@[\w-]+\.[\w.-]+", f"{dog.get('shelter_notes') or ''} {dog.get('transport_note') or ''}")
         if note_email:
             rescue_email = note_email.group(0)
         elif shelter_cfg and shelter_cfg.get("contact"):
@@ -2505,6 +2532,7 @@ def enrich_dog_for_fosters(dog: dict, shelter_cfg: dict | None = None) -> dict:
 
     dog["is_rescue_only"] = is_rescue_only
     dog["reason_tag"] = reason_tag
+    dog["placement_labels"] = placement_labels
     dog["region"] = region
     dog["rescue_email"] = rescue_email
     dog.pop("raw_text", None)
@@ -2512,11 +2540,19 @@ def enrich_dog_for_fosters(dog: dict, shelter_cfg: dict | None = None) -> dict:
 
 
 def normalize_dog_record(dog: dict, shelter_cfg: dict | None) -> dict:
-    """Standardizes needs_type into exact Rescue-Only, Foster-Eligible, or Adoptable categories."""
+    """Standardizes needs_type, breed labels, and modal notes without cluttering front cards."""
     if (dog.get("urgency_type") or "").startswith("LAAS Euthanasia Alert"):
         dog["urgency_type"] = ""
     if (dog.get("transport_note") or "").startswith("Active on LAAS"):
         dog["transport_note"] = ""
+
+    # Migrate legacy transport_note into shelter_notes for the modal and keep card transport_note clean
+    if not dog.get("shelter_notes") and dog.get("transport_note"):
+        dog["shelter_notes"] = clean_space(str(dog["transport_note"]).replace("•", "\n"))
+    dog["transport_note"] = ""
+
+    if dog.get("breed"):
+        dog["breed"] = clean_breed_label(dog["breed"])
 
     for field, limit in (("breed", 50), ("age", 25), ("size", 25)):
         val = dog.get(field) or ""
@@ -2526,23 +2562,19 @@ def normalize_dog_record(dog: dict, shelter_cfg: dict | None) -> dict:
     if shelter_cfg and not dog.get("shelter_slug"):
         dog["shelter_slug"] = shelter_cfg["slug"]
 
-    slug = (dog.get("shelter_slug") or "").lower()
-    is_laas = slug == "la-animal-services"
     foster_capable = bool(shelter_cfg.get("foster_capable")) if shelter_cfg else False
 
     combined = " ".join(
         str(dog.get(k) or "")
-        for k in ("needs_type", "urgency_type", "deadline_or_urgency", "transport_note", "raw_text")
+        for k in ("needs_type", "urgency_type", "deadline_or_urgency", "shelter_notes", "raw_text")
     )
 
     if RESCUE_ONLY_PATTERN.search(combined):
-        dog["needs_type"] = "New Hope Rescue Pull Only" if is_laas else "Rescue Pull Only"
+        dog["needs_type"] = "Rescue Pull Only"
     elif "foster priority" in (dog.get("urgency_type") or "").lower():
         dog["needs_type"] = "Urgent Foster / Adopt"
     elif foster_capable or re.search(r"\bfoster\b", combined, re.IGNORECASE):
         dog["needs_type"] = "Rescue Pull, Foster, or Adopt"
-    elif is_laas:
-        dog["needs_type"] = "New Hope Rescue Pull or Adopt"
     else:
         dog["needs_type"] = "Rescue Pull or Adopt"
 
@@ -2550,7 +2582,6 @@ def normalize_dog_record(dog: dict, shelter_cfg: dict | None) -> dict:
 
 
 def sync_static_page_navs(shelters: list[dict] | None = None) -> None:
-    """Enforces nav labels, active page underline, and unified compact footer across static pages."""
     info_pages = {
         "about-urgent-paws.html": "about-urgent-paws",
         "for-shelters.html": "for-shelters",
@@ -2666,7 +2697,6 @@ def build_seo_faqs(
     foster_capable: bool,
     city_name: str = "",
 ) -> list[tuple[str, str]]:
-    """Generates city-, shelter-, and intent-specific Q&As for visible content and FAQPage JSON-LD."""
     if city_name:
         foster_q = f"How do I foster a dog in {city_name}, CA right now?"
         foster_a = (
@@ -2713,18 +2743,24 @@ def _render_dog_card_html(dog: dict, fallback_label: str) -> str:
     d_badge = html.escape(dog.get("deadline_or_urgency") or "Urgent")
     d_needs = html.escape(dog.get("needs_type") or "")
     d_shelter = html.escape(dog.get("shelter") or fallback_label)
-    d_note = html.escape(dog.get("transport_note") or "")
     d_url = html.escape(dog.get("listing_url") or "https://www.urgentpaws.org")
     d_photo = html.escape(dog.get("photo_url") or "")
+    labels = [html.escape(lbl) for lbl in (dog.get("placement_labels") or [])[:1]]
 
     meta_bits = [bit for bit in [d_breed, d_age, d_size] if bit]
-    meta_str = " &bull; ".join(meta_bits)
+    meta_str = ", ".join(meta_bits)
 
     img_tag = (
         f'<img src="{d_photo}" alt="{d_name} ({d_id}) - {d_breed} urgent dog at {d_shelter}" loading="lazy">'
         if d_photo
         else '<div class="no-photo">Photo on Official Shelter Listing</div>'
     )
+
+    pills_html = []
+    if d_needs:
+        pills_html.append(f'<span class="needs-pill">{d_needs}</span>')
+    for lbl in labels:
+        pills_html.append(f'<span class="fit-pill">{lbl}</span>')
 
     return f"""<article class="card">
   <div class="card-media">
@@ -2736,10 +2772,9 @@ def _render_dog_card_html(dog: dict, fallback_label: str) -> str:
       <h2>{d_name}</h2>
       <span class="aid">#{d_id}</span>
     </div>
-    <p class="shelter-loc">{d_shelter}</p>
     {f'<p class="meta">{meta_str}</p>' if meta_str else ''}
-    {f'<span class="needs-pill">{d_needs}</span>' if d_needs else ''}
-    {f'<p class="note">{d_note}</p>' if d_note else ''}
+    <p class="shelter-loc">{d_shelter}</p>
+    {f'<div class="pill-row">{"".join(pills_html)}</div>' if pills_html else ''}
     <a class="btn" href="{d_url}" target="_blank" rel="noopener noreferrer">View Official Shelter Listing &rarr;</a>
   </div>
 </article>"""
@@ -3093,21 +3128,31 @@ def render_directory_html(
     }}
     .card-head h2 {{ margin: 0; font-size: 1.15rem; font-weight: 800; }}
     .aid {{ color: var(--muted); font-size: 0.84rem; font-weight: 600; flex-shrink: 0; }}
-    .shelter-loc {{ margin: 0.2rem 0 0.3rem; font-size: 0.85rem; color: var(--muted); }}
-    .meta {{ margin: 0 0 0.55rem; font-size: 0.86rem; font-weight: 500; color: #262626; }}
+    .meta {{ margin: 0.25rem 0 0.25rem; font-size: 0.86rem; font-weight: 500; color: #262626; }}
+    .shelter-loc {{ margin: 0 0 0.6rem; font-size: 0.85rem; color: var(--muted); }}
+    .pill-row {{ display: flex; flex-wrap: nowrap; gap: 0.4rem; margin-bottom: 0.85rem; overflow: hidden; }}
     .needs-pill {{
       display: inline-block;
-      align-self: flex-start;
       background: var(--accent-soft);
       border: 1px solid #fecaca;
       color: #991b1b;
-      font-size: 0.76rem;
+      font-size: 0.75rem;
       font-weight: 700;
       padding: 0.2rem 0.55rem;
       border-radius: 6px;
-      margin-bottom: 0.55rem;
+      white-space: nowrap;
     }}
-    .note {{ margin: 0 0 0.9rem; font-size: 0.84rem; color: var(--muted); }}
+    .fit-pill {{
+      display: inline-block;
+      background: #f5f5f4;
+      border: 1px solid #e5e5e5;
+      color: #262626;
+      font-size: 0.75rem;
+      font-weight: 600;
+      padding: 0.2rem 0.55rem;
+      border-radius: 6px;
+      white-space: nowrap;
+    }}
     .btn {{
       margin-top: auto;
       display: block;
@@ -3347,7 +3392,6 @@ def generate_static_seo_pages(unique_dogs: list[dict], shelters: list[dict], now
         for lander in PROGRAMMATIC_SEO_LANDERS
     )
 
-    # 1. City Foster Landers ("Dogs Available for Foster in [City]")
     for city_cfg in CITY_FOSTER_LANDERS:
         slug = city_cfg["slug"]
         city_name = city_cfg["city_name"]
@@ -3393,7 +3437,6 @@ def generate_static_seo_pages(unique_dogs: list[dict], shelters: list[dict], now
         with open(f"{slug}.html", "w", encoding="utf-8") as f:
             f.write(page_html)
 
-    # 2. Shelter Landers
     for cfg in shelters:
         slug = cfg["slug"]
         page_url = f"{base_url}/{slug}"
@@ -3442,7 +3485,6 @@ def generate_static_seo_pages(unique_dogs: list[dict], shelters: list[dict], now
         with open(f"{slug}.html", "w", encoding="utf-8") as f:
             f.write(page_html)
 
-    # 3. Intent & Breed Landers
     for lander in PROGRAMMATIC_SEO_LANDERS:
         slug = lander["slug"]
         page_url = f"{base_url}/{slug}"
@@ -3695,7 +3737,6 @@ def main():
 
     unique_dogs.sort(key=sort_rank)
 
-    # Deadline coverage audit by shelter
     audit: dict[str, dict[str, int]] = {}
     for d in unique_dogs:
         s_key = d.get("shelter_slug") or d.get("shelter") or "unknown"
