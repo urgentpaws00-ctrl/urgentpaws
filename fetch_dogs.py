@@ -1747,12 +1747,12 @@ def scrape_laas_newhope_alerts(page, cfg: dict, now_iso: str) -> list[dict]:
                 shelter_loc = euth_meta.get("shelter") or "LA Animal Services"
 
                 if cells:
-                    # On v_lact_alert_euth, the middle cell starts with the dog's underlined name line
-                    first_line = clean_space((r.get("cells") or [""])[0].splitlines()[0]) if r.get("cells") else ""
-                    if not first_line and len(cells) >= 2:
-                        raw_mid = next((c for c in (r.get("cells") or []) if animal_id in c), "")
-                        first_line = clean_space(raw_mid.splitlines()[0]) if raw_mid else ""
-                    name_clean = re.sub(r"\(?\bA\d{6,8}\b\)?", "", first_line or cells[0]).strip(" -()")
+                    raw_cells = [c for c in (r.get("cells") or []) if clean_space(c)]
+                    info_cell = next((c for c in raw_cells if animal_id in c), raw_cells[0] if raw_cells else "")
+                    non_empty_lines = [clean_space(ln) for ln in info_cell.splitlines() if clean_space(ln)]
+                    first_line = non_empty_lines[0] if non_empty_lines else cells[0]
+
+                    name_clean = re.sub(r"\(?\bA\d{6,8}\b\)?", "", first_line).strip(" -()")
                     if is_clean_meta(name_clean, 35) and name_clean.upper() != "LAAS":
                         name = name_clean.title() if name_clean.isupper() else name_clean
 
