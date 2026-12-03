@@ -1,12 +1,12 @@
 import argparse
 import base64
+from datetime import datetime, timedelta
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import html
 import json
 import os
 import threading
-from datetime import datetime
-from functools import partial
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from playwright.sync_api import sync_playwright
 
 from generate_reel import (
@@ -45,10 +45,33 @@ def get_recent_reel_ids(limit: int = 5) -> set[str]:
         return set()
 
 
-def select_carousel_dogs(count: int = DEFAULT_DOG_COUNT, exclude_ids: set[str] | None = None) -> list[dict]:
-    """Selects up to `count` active dogs with real photos, prioritizing soonest deadlines first."""
+def get_effective_days_away(dog: dict, now_pt: datetime) -> int | None:
+    """Returns integer days until deadline in PT (0 = today, 1 = tomorrow), preferring deadline_iso."""
+    iso = (dog.get("deadline_iso") or "").strip()
+    if iso:
+        try:
+            dl_date = datetime.strptime(iso, "%Y-%m-%d").date()
+            return (dl_date - now_pt.date()).days
+        except ValueError:
+            pass
+    return parse_deadline_days_away(dog)
+
+
+def select_carousel_dogs(
+    count: int = DEFAULT_DOG_COUNT,
+    exclude_ids: set[str] | None = None,
+    include_today: bool = False,
+) -> list[dict]:
+    """
+    Selects up to `count` active dogs with real photos for evening posting:
+      Tier 0: Deadline / euth date is TOMORROW (days_away == 1)
+      Tier 1: Upcoming explicit deadline in 2+ days (days_away >= 2)
+      Tier 2: Other active urgent dogs (and same-day dogs only if include_today=True)
+    """
     excluded = {x.lower() for x in (exclude_ids or set())}
     raw_dogs = load_all_dogs()
+    now_pt = datetime.now(PT_TZ)
+    after_5pm_pt = now_pt.hour >= 17
 
     valid: list[tuple[int, str, dict]] = []
     seen: set[str] = set()
@@ -59,8 +82,10 @@ def select_carousel_dogs(count: int = DEFAULT_DOG_COUNT, exclude_ids: set[str] |
         if not uid or uid.lower() in excluded or aid.lower() in excluded or uid.lower() in seen:
             continue
 
-        days_away = parse_deadline_days_away(d)
+        days_away = get_effective_days_away(d, now_pt)
         if is_deadline_expired(d, days_away):
+            continue
+        if days_away == 0 and after_5pm_pt and not include_today:
             continue
         if not has_real_photo(d):
             continue
@@ -70,12 +95,21 @@ def select_carousel_dogs(count: int = DEFAULT_DOG_COUNT, exclude_ids: set[str] |
         seen.add(uid.lower())
         iso = (d.get("deadline_iso") or "").strip()
         badge_up = (d.get("deadline_or_urgency") or "").upper()
-        has_deadline = bool(iso) or any(
+        has_deadline_signal = bool(iso) or any(
             k in badge_up for k in ("DEADLINE", "EUTHANASIA", "FINAL CALL", "RED STATUS")
         )
-        priority = 0 if has_deadline else 1
+
+        if days_away == 1:
+            tier = 0  # Tomorrow's euthanasia / exit deadline
+        elif days_away is not None and days_away >= 2:
+            tier = 1  # Upcoming explicit deadline
+        elif has_deadline_signal and (days_away is None or days_away > 0):
+            tier = 2
+        else:
+            tier = 3
+
         sort_iso = iso if iso else "9999-12-31"
-        valid.append((priority, sort_iso, d))
+        valid.append((tier, sort_iso, d))
 
     valid.sort(key=lambda t: (t[0], t[1]))
     chosen = [t[2] for t in valid[:count]]
@@ -123,7 +157,6 @@ def capture_live_cards_png(browser, dogs: list[dict], base_url: str) -> dict[str
         try:
             page.goto(target_url, wait_until="networkidle", timeout=25000)
             page.wait_for_selector("#dogGrid article", timeout=10000)
-            # Hide the card's bottom button bar so the captured card sits cleanly in the slide
             page.add_style_tag(
                 content="""
                 #dogGrid article > div:last-child { display: none !important; }
@@ -171,7 +204,10 @@ def base_carousel_shell(body_html: str, bg_color: str = "#f5f5f4") -> str:
 
 
 def build_carousel_cover_html(dogs: list[dict]) -> str:
-    today_label = datetime.now(PT_TZ).strftime("%b %d, %Y")
+    now_pt = datetime.now(PT_TZ)
+    tomorrow_label = (now_pt + timedelta(days=1)).strftime("%a, %b %d")
+    tomorrow_count = sum(1 for d in dogs if get_effective_days_away(d, now_pt) == 1)
+
     photos = [d.get("photo_url") for d in dogs if (d.get("photo_url") or "").startswith("http")][:4]
     while len(photos) < 4:
         photos.append(photos[0] if photos else "")
@@ -187,6 +223,12 @@ def build_carousel_cover_html(dogs: list[dict]) -> str:
         if loc and loc not in regions:
             regions.append(loc)
     region_line = ", ".join(regions[:4]) if regions else "California Municipal Shelters"
+
+    headline = (
+        f"{tomorrow_count} Shelter Dogs Facing Tomorrow's Deadline"
+        if tomorrow_count >= 3
+        else f"{len(dogs)} Urgent Shelter Dogs Need Help Tomorrow"
+    )
 
     return base_carousel_shell(f"""
   <style>
@@ -264,7 +306,7 @@ def build_carousel_cover_html(dogs: list[dict]) -> str:
       margin-bottom: 14px;
     }}
     h1 {{
-      font-size: 76px;
+      font-size: 74px;
       font-weight: 900;
       line-height: 1.04;
       letter-spacing: -0.025em;
@@ -294,12 +336,12 @@ def build_carousel_cover_html(dogs: list[dict]) -> str:
     <div class="collage">{grid_cells}</div>
     <div class="vignette"></div>
     <div class="top-bar">
-      <span class="pill-red">CALIFORNIA URGENT LIST</span>
-      <span class="pill-date">{html.escape(today_label)}</span>
+      <span class="pill-red">TOMORROW'S EUTH LIST</span>
+      <span class="pill-date">{html.escape(tomorrow_label)}</span>
     </div>
     <div class="hero-copy">
-      <div class="kicker">2-4 Week Fosters &amp; Rescues Needed</div>
-      <h1>{len(dogs)} Urgent Shelter Dogs Need Help Now</h1>
+      <div class="kicker">2-4 Week Fosters &amp; Rescues Needed Tonight</div>
+      <h1>{html.escape(headline)}</h1>
       <p class="sub">{html.escape(region_line)}</p>
       <div class="cta-bar">
         <span>Swipe for IDs, deadlines &amp; shelters</span>
@@ -624,11 +666,11 @@ def build_carousel_cta_html() -> str:
   <div class="cta-slide">
     <div>
       <span class="badge">Live Directory — Updated Every 3 Hours</span>
-      <h2>How to Save One of These Dogs Today</h2>
+      <h2>How to Help Before Tomorrow's Deadline</h2>
       <div class="steps">
         <div class="step">
-          <strong>1. Offer a 2-4 Week Foster or Direct Adoption</strong>
-          <span>Even "Rescue Only" dogs can be pulled when a temporary foster steps up first (partner rescues cover vet care), and open-intake dogs can be adopted directly at the shelter.</span>
+          <strong>1. Offer a 2-4 Week Foster or Walk In at Opening</strong>
+          <span>Even "Rescue Only" dogs can be pulled when a temporary foster steps up first (partner rescues cover vet care), and open-intake dogs can be fostered or adopted directly at shelter opening.</span>
         </div>
         <div class="step">
           <strong>2. Tap "Foster / Pull Info" on Any Card</strong>
@@ -636,7 +678,7 @@ def build_carousel_cta_html() -> str:
         </div>
         <div class="step">
           <strong>3. Share to Your Story or Tag a Local Rescue</strong>
-          <span>One reshare puts these dogs in front of local California fosters and rescue teams before deadlines pass.</span>
+          <span>One reshare tonight puts these dogs in front of local California fosters and rescue teams before morning cutoffs.</span>
         </div>
       </div>
     </div>
@@ -649,7 +691,7 @@ def build_carousel_cta_html() -> str:
 
 
 def write_carousel_caption(dogs: list[dict]) -> None:
-    today_short = datetime.now(PT_TZ).strftime("%b %d")
+    tomorrow_short = (datetime.now(PT_TZ) + timedelta(days=1)).strftime("%a %b %d")
     dog_lines = []
     for i, d in enumerate(dogs, start=1):
         aid = (d.get("animal_id") or "").strip()
@@ -662,13 +704,13 @@ def write_carousel_caption(dogs: list[dict]) -> None:
         dog_lines.append(f"{i}. {label} — {shelter} [{badge}]\n   {link}")
 
     lines = [
-        f"CALIFORNIA URGENT SHELTER LIST ({today_short}) — Can you offer a 2 to 4 week foster spot?",
+        f"CALIFORNIA SHELTER DEADLINES FOR TOMORROW ({tomorrow_short}) — Can you offer a 2 to 4 week foster spot?",
         "",
-        "Even 'Rescue Only' dogs can be pulled when a temporary foster steps up first (partner rescues typically cover vet care and supplies), while open-intake dogs can also be fostered or adopted directly through the shelter.",
+        "Even 'Rescue Only' dogs can be pulled when a temporary foster steps up first (partner rescues typically cover vet care and supplies), while open-intake dogs can be fostered or adopted directly when shelter doors open tomorrow morning.",
         "",
         *dog_lines,
         "",
-        "Tap the link in bio (urgentpaws.org) and hit 'Foster / Pull Info' on any dog for exact foster steps, full shelter notes, and 501(c)(3) rescue contacts — or share this post to your Story.",
+        "Tap the link in bio (urgentpaws.org) and hit 'Foster / Pull Info' on any dog for exact foster steps, full shelter notes, and 501(c)(3) rescue contacts — or share this post to your Story tonight.",
         "",
         "#FosterSavesLives #CaliforniaShelterDogs #UrgentDogs #AdoptDontShop #ShelterDogsOfInstagram",
     ]
@@ -729,7 +771,7 @@ def render_carousel_slides(dogs: list[dict], out_dir: str = OUTPUT_DIR, site_url
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Generate 10-dog 4:5 Instagram Carousel using live UrgentPaws cards")
+    parser = argparse.ArgumentParser(description="Generate 10-dog 4:5 Instagram Carousel targeting next-day euth deadlines")
     parser.add_argument(
         "--count",
         type=int,
@@ -740,6 +782,11 @@ def main() -> None:
         "--exclude-reel",
         action="store_true",
         help="Skip dogs already featured in the latest Reel so the carousel covers additional deadline dogs",
+    )
+    parser.add_argument(
+        "--include-today",
+        action="store_true",
+        help="Include same-day deadline dogs even when running after 5:00 PM PT",
     )
     parser.add_argument(
         "--ids",
@@ -760,9 +807,19 @@ def main() -> None:
         dogs = load_dogs_by_ids(requested)
         if len(dogs) < args.count:
             existing = {d.get("id") or d.get("animal_id") or "" for d in dogs} | exclude_ids
-            dogs.extend(select_carousel_dogs(count=args.count - len(dogs), exclude_ids=existing))
+            dogs.extend(
+                select_carousel_dogs(
+                    count=args.count - len(dogs),
+                    exclude_ids=existing,
+                    include_today=args.include_today,
+                )
+            )
     else:
-        dogs = select_carousel_dogs(count=args.count, exclude_ids=exclude_ids)
+        dogs = select_carousel_dogs(
+            count=args.count,
+            exclude_ids=exclude_ids,
+            include_today=args.include_today,
+        )
 
     render_carousel_slides(dogs, out_dir=OUTPUT_DIR, site_url=args.site_url)
     write_carousel_caption(dogs)
