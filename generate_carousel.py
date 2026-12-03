@@ -16,10 +16,8 @@ from generate_reel import (
     extract_display_name,
     has_real_photo,
     is_deadline_expired,
-    is_listing_still_active,
     load_dogs_by_ids,
     parse_deadline_days_away,
-    select_reel_dogs,
 )
 
 OUTPUT_DIR = "carousel_slides"
@@ -66,7 +64,8 @@ def select_carousel_dogs(
     Selects up to `count` active dogs with real photos for evening posting:
       Tier 0: Deadline / euth date is TOMORROW (days_away == 1)
       Tier 1: Upcoming explicit deadline in 2+ days (days_away >= 2)
-      Tier 2: Other active urgent dogs (and same-day dogs only if include_today=True)
+      Tier 2: Other deadline/red-list signals without an exact future day count
+      Tier 3: Other active urgent dogs (plus same-day dogs if include_today=True or needed to fill `count`)
     """
     excluded = {x.lower() for x in (exclude_ids or set())}
     raw_dogs = load_all_dogs()
@@ -74,6 +73,7 @@ def select_carousel_dogs(
     after_5pm_pt = now_pt.hour >= 17
 
     valid: list[tuple[int, str, dict]] = []
+    deferred_same_day: list[tuple[int, str, dict]] = []
     seen: set[str] = set()
 
     for d in raw_dogs:
@@ -85,11 +85,7 @@ def select_carousel_dogs(
         days_away = get_effective_days_away(d, now_pt)
         if is_deadline_expired(d, days_away):
             continue
-        if days_away == 0 and after_5pm_pt and not include_today:
-            continue
         if not has_real_photo(d):
-            continue
-        if not is_listing_still_active(d):
             continue
 
         seen.add(uid.lower())
@@ -98,6 +94,11 @@ def select_carousel_dogs(
         has_deadline_signal = bool(iso) or any(
             k in badge_up for k in ("DEADLINE", "EUTHANASIA", "FINAL CALL", "RED STATUS")
         )
+        sort_iso = iso if iso else "9999-12-31"
+
+        if days_away == 0 and after_5pm_pt and not include_today:
+            deferred_same_day.append((4, sort_iso, d))
+            continue
 
         if days_away == 1:
             tier = 0  # Tomorrow's euthanasia / exit deadline
@@ -108,15 +109,14 @@ def select_carousel_dogs(
         else:
             tier = 3
 
-        sort_iso = iso if iso else "9999-12-31"
         valid.append((tier, sort_iso, d))
 
     valid.sort(key=lambda t: (t[0], t[1]))
     chosen = [t[2] for t in valid[:count]]
 
-    if len(chosen) < count:
-        existing = {d.get("id") or d.get("animal_id") or "" for d in chosen} | (exclude_ids or set())
-        chosen.extend(select_reel_dogs(count=count - len(chosen), exclude_ids=existing))
+    if len(chosen) < count and deferred_same_day:
+        deferred_same_day.sort(key=lambda t: t[1])
+        chosen.extend(t[2] for t in deferred_same_day[: count - len(chosen)])
 
     return chosen[:count]
 
@@ -204,8 +204,7 @@ def base_carousel_shell(body_html: str, bg_color: str = "#f5f5f4") -> str:
 
 
 def build_carousel_cover_html(dogs: list[dict]) -> str:
-    now_pt = datetime.now(PT_TZ)
-    tomorrow_label = (now_pt + timedelta(days=1)).strftime("%a, %b %d")
+    today_label = datetime.now(PT_TZ).strftime("%b %d, %Y")
 
     photos = [d.get("photo_url") for d in dogs if (d.get("photo_url") or "").startswith("http")][:4]
     while len(photos) < 4:
@@ -223,7 +222,7 @@ def build_carousel_cover_html(dogs: list[dict]) -> str:
             regions.append(loc)
     region_line = ", ".join(regions[:4]) if regions else "California Municipal Shelters"
 
-    headline = f"{len(dogs)} Urgent Shelter Dogs Need Help Tomorrow"
+    headline = f"{len(dogs)} Urgent Shelter Dogs Need Help Now"
 
     return base_carousel_shell(f"""
   <style>
@@ -331,11 +330,11 @@ def build_carousel_cover_html(dogs: list[dict]) -> str:
     <div class="collage">{grid_cells}</div>
     <div class="vignette"></div>
     <div class="top-bar">
-      <span class="pill-red">TOMORROW'S EUTH LIST</span>
-      <span class="pill-date">{html.escape(tomorrow_label)}</span>
+      <span class="pill-red">CALIFORNIA URGENT LIST</span>
+      <span class="pill-date">{html.escape(today_label)}</span>
     </div>
     <div class="hero-copy">
-      <div class="kicker">2-4 Week Fosters &amp; Rescues Needed Tonight</div>
+      <div class="kicker">2-4 Week Fosters &amp; Rescues Needed</div>
       <h1>{html.escape(headline)}</h1>
       <p class="sub">{html.escape(region_line)}</p>
       <div class="cta-bar">
@@ -661,7 +660,7 @@ def build_carousel_cta_html() -> str:
   <div class="cta-slide">
     <div>
       <span class="badge">Live Directory — Updated Every 3 Hours</span>
-      <h2>How to Help Before Tomorrow's Deadline</h2>
+      <h2>How to Save One of These Dogs Today</h2>
       <div class="steps">
         <div class="step">
           <strong>1. Offer a 2-4 Week Foster or Walk In at Opening</strong>
@@ -673,7 +672,7 @@ def build_carousel_cta_html() -> str:
         </div>
         <div class="step">
           <strong>3. Share to Your Story or Tag a Local Rescue</strong>
-          <span>One reshare tonight puts these dogs in front of local California fosters and rescue teams before morning cutoffs.</span>
+          <span>One reshare tonight puts these dogs in front of local California fosters and rescue teams before deadlines pass.</span>
         </div>
       </div>
     </div>
@@ -686,7 +685,7 @@ def build_carousel_cta_html() -> str:
 
 
 def write_carousel_caption(dogs: list[dict]) -> None:
-    tomorrow_short = (datetime.now(PT_TZ) + timedelta(days=1)).strftime("%a %b %d")
+    today_short = datetime.now(PT_TZ).strftime("%b %d")
     dog_lines = []
     for i, d in enumerate(dogs, start=1):
         aid = (d.get("animal_id") or "").strip()
@@ -699,7 +698,7 @@ def write_carousel_caption(dogs: list[dict]) -> None:
         dog_lines.append(f"{i}. {label} — {shelter} [{badge}]\n   {link}")
 
     lines = [
-        f"CALIFORNIA SHELTER DEADLINES FOR TOMORROW ({tomorrow_short}) — Can you offer a 2 to 4 week foster spot?",
+        f"CALIFORNIA URGENT SHELTER LIST ({today_short}) — Can you offer a 2 to 4 week foster spot?",
         "",
         "Even 'Rescue Only' dogs can be pulled when a temporary foster steps up first (partner rescues typically cover vet care and supplies), while open-intake dogs can be fostered or adopted directly when shelter doors open tomorrow morning.",
         "",
