@@ -91,7 +91,7 @@ COLOR_PREFIX_RE = re.compile(
 )
 
 SMALL_BREED_RE = re.compile(
-    r"\b(chihuahua|pomeranian|yorkshire|yorkie|maltese|shih\s*tzu|pug|dachshund|miniature\s+pinscher|min\s*pin|papillon|pekingese|toy\s+poodle|mini\s+poodle|french\s+bulldog|boston\s+terrier|cavalier|havanese|bichon|italian\s+greyhound|rat\s+terrier|jack\s+russell|terrier\s+mix)\b",
+    r"\b(chihuahua|pomeranian|yorkshire|yorkie|maltese|shih\s*tzu|pug|dachshund|miniature\s+pinscher|min\s*pin|papillon|pekingese|toy\s+poodle|mini\s+poodle|french\s+bulldog|boston\s+terrier|cavalier|havanese|bichon|italian\s+greyhound|rat\s+terrier|jack\s+russell)\b",
     re.IGNORECASE,
 )
 
@@ -306,11 +306,13 @@ CITY_FOSTER_LANDERS = [
 
 
 def is_small_dog(d: dict) -> bool:
-    size_str = (d.get("size") or "").lower()
-    if "small" in size_str:
-        return True
+    size_str = (d.get("size") or "").lower().strip()
     wt_m = re.search(r"(\d+(?:\.\d+)?)\s*lbs?", size_str)
-    if wt_m and float(wt_m.group(1)) <= 25.0:
+    if wt_m:
+        return float(wt_m.group(1)) <= 25.0
+    if any(w in size_str for w in ("medium", "large", "x-large", "xl")):
+        return False
+    if "small" in size_str:
         return True
     return bool(SMALL_BREED_RE.search(d.get("breed") or ""))
 
@@ -320,7 +322,7 @@ def is_senior_dog(d: dict) -> bool:
     if "senior" in age_str:
         return True
     yr_m = re.search(r"(\d+)\s*(?:yrs?|years?)", age_str)
-    return bool(yr_m and int(yr_m.group(1)) >= 7)
+    return bool(yr_m and int(yr_m.group(1)) >= 8)
 
 
 PROGRAMMATIC_SEO_LANDERS = [
