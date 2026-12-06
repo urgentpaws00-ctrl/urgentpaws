@@ -37,7 +37,7 @@
       display: flex;
       flex-wrap: wrap;
       gap: 10px;
-      margin-bottom: 20px;
+      margin-bottom: 14px;
     }
     select, input[type="text"] {
       background: #1f2937;
@@ -69,6 +69,42 @@
       background: #2563eb;
       color: #ffffff;
     }
+    .how-to {
+      background: #1f2937;
+      border: 1px solid #374151;
+      border-radius: 10px;
+      padding: 11px 14px;
+      margin-bottom: 18px;
+      font-size: 13px;
+      color: #d1d5db;
+    }
+    .how-to summary {
+      cursor: pointer;
+      font-weight: 600;
+      color: #f9fafb;
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .how-to summary::-webkit-details-marker { display: none; }
+    .how-to-body {
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid #374151;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 10px;
+      font-size: 12px;
+      line-height: 1.5;
+    }
+    .how-to-step {
+      background: #111827;
+      border: 1px solid #374151;
+      border-radius: 8px;
+      padding: 9px 11px;
+    }
+    .how-to-step strong { color: #fbbf24; display: block; margin-bottom: 2px; }
     .grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
@@ -205,9 +241,30 @@
       <input type="text" id="searchInput" placeholder="Search name, Animal ID, breed, or shelter...">
     </div>
 
+    <details class="how-to">
+      <summary>
+        <span>How to create &amp; share a post (What do Raw Photo &amp; Swap Photo do?)</span>
+        <span>▾</span>
+      </summary>
+      <div class="how-to-body">
+        <div class="how-to-step">
+          <strong>1. Copy Post</strong>
+          Copies the pre-filled caption (with Animal ID, deadline, rescue email &amp; link) to paste straight into Reddit, Instagram, or Facebook.
+        </div>
+        <div class="how-to-step">
+          <strong>2. Save 4:5 Card</strong>
+          Exports a 1080×1350 Instagram/FB graphic with the dog's photo, deadline badge, and ID. (On iPhone, press &amp; hold the pop-up image to save to Photos.)
+        </div>
+        <div class="how-to-step">
+          <strong>3. Raw Photo &amp; Swap Photo</strong>
+          Some shelters block direct graphic export. Tap <b>Raw Photo</b> to save the original photo (or take a video screenshot), then tap <b>Swap Photo</b> to upload it from your device into the 4:5 card.
+        </div>
+      </div>
+    </details>
+
     <div class="grid" id="dogGrid">Loading live feed...</div>
     <p class="note">
-      <strong>Tip on 4:5 Cards:</strong> Many municipal shelter servers block direct canvas export (CORS). If "Save 4:5" is blocked, click <strong>Raw Photo</strong> to save the photo (or upload a video screenshot via <strong>Local Photo</strong>) to export the 1080×1350 card cleanly. On iPhone, tap Safari's Share button after saving to add the 4:5 card to your Photos.
+      <strong>Tip on 4:5 Cards:</strong> Many municipal shelter servers block direct canvas export (CORS). If "Save 4:5" is blocked, click <strong>Raw Photo</strong> to save the photo (or upload a video screenshot via <strong>Swap Photo</strong>) to export the 1080×1350 card cleanly. Swapping a photo stays strictly in your own browser and does not change the live site.
     </p>
   </div>
 
@@ -309,7 +366,7 @@
         const nh = img.height * scale;
         ctx.drawImage(img, (W - nw) / 2, (PHOTO_H - nh) / 2, nw, nh);
       } catch (e) {
-        alert("This shelter's image server blocks direct card export. Click 'Raw Photo' to save the image, or use 'Local Photo' to load a screenshot and export the 4:5 card.");
+        alert("This shelter's image server blocks direct card export. Tap 'Raw Photo' to save the image, then tap 'Swap Photo' to upload it from your device and export the 4:5 card.");
         return;
       }
 
@@ -375,7 +432,7 @@
         link.click();
         link.remove();
       } catch (err) {
-        alert("Browser security blocked exporting this remote photo. Use 'Local Photo' to select a saved screenshot and export the 4:5 card.");
+        alert("Browser security blocked exporting this remote photo. Use 'Swap Photo' to upload a saved screenshot from your device and export the 4:5 card.");
       }
     }
 
@@ -424,11 +481,11 @@
           </div>
           <textarea class="caption-box" id="cap-${i}">${caption}</textarea>
           <div class="actions">
-            <button type="button" class="btn-copy" data-idx="${i}">Copy Post</button>
-            <button type="button" class="btn-dl" data-idx="${i}">Save 4:5</button>
-            <a class="btn-link btn-raw" href="${photoSrc}" target="_blank" rel="noopener">Raw Photo</a>
-            <label class="btn-upload">
-              Local Photo
+            <button type="button" class="btn-copy" data-idx="${i}" title="Copy pre-formatted post text">Copy Post</button>
+            <button type="button" class="btn-dl" data-idx="${i}" title="Export 1080x1350 social card">Save 4:5</button>
+            <a class="btn-link btn-raw" href="${photoSrc}" target="_blank" rel="noopener" title="Open original shelter photo in a new tab">Raw Photo</a>
+            <label class="btn-upload" title="Upload a photo or screenshot from your device into this card">
+              Swap Photo
               <input type="file" accept="image/*" class="sr-only-input" data-idx="${i}">
             </label>
           </div>
