@@ -397,7 +397,7 @@ PROGRAMMATIC_SEO_LANDERS = [
         "name": "Senior Dogs for Adoption & Foster in California",
         "title": "Senior Dogs for Adoption & Urgent Foster in California (7+ Years) | UrgentPaws",
         "h1": "Senior Dogs for Adoption & Urgent Foster in California",
-        "meta_desc": "Adopt or foster senior shelter dogs (7+ years old) in California before their deadline. See active senior dogs in LA, Bay Area, and Inland Empire shelters.",
+        "meta_desc": "Adopt or foster senior shelter dogs (8+ years old) in California before their deadline. See active senior dogs in LA, Bay Area, and Inland Empire shelters.",
         "intro": "Senior dogs (7+ years old) are among the most vulnerable animals in municipal shelters. Adopt directly or offer a quiet foster home through a local 501(c)(3) rescue.",
         "filter_fn": is_senior_dog,
     },
