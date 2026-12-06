@@ -1,10 +1,5 @@
 {
   "dog_ids": [
-    "laas-a2299867",
-    "laas-a2296899",
-    "stanislaus-a615999",
-    "laas-a2305498",
-    "stanislaus-a615993",
     "sj-acs-a1417398",
     "oas-22655119",
     "24pc-ccst-a1056263",
@@ -59,14 +54,14 @@
     "laas-a2296865",
     "laas-a2291134",
     "laas-a2288930",
-    "laas-a2299959"
+    "laas-a2299959",
+    "laas-a2298724",
+    "laas-a2304884",
+    "24pc-rvsdpublic-a1828310",
+    "laas-a2304972",
+    "laas-a2290034"
   ],
   "shelters": [
-    "oakland animal services",
-    "la animal services (harbor)",
-    "la animal services (west valley)",
-    "la animal services (south los angeles)",
-    "bakersfield shelter",
     "la animal services (east valley)",
     "la animal services (south la)",
     "la animal services (north central)",
@@ -81,6 +76,11 @@
     "la animal services (south la)",
     "la animal services (east valley)",
     "la animal services (harbor)",
-    "la animal services (west valley)"
+    "la animal services (west valley)",
+    "la animal services (south la)",
+    "la animal services (north central)",
+    "riverside shelter",
+    "la animal services (south la)",
+    "la animal services (south la)"
   ]
 }
