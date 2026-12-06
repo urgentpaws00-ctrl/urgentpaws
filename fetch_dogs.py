@@ -90,6 +90,11 @@ COLOR_PREFIX_RE = re.compile(
     re.IGNORECASE,
 )
 
+SMALL_BREED_RE = re.compile(
+    r"\b(chihuahua|pomeranian|yorkshire|yorkie|maltese|shih\s*tzu|pug|dachshund|miniature\s+pinscher|min\s*pin|papillon|pekingese|toy\s+poodle|mini\s+poodle|french\s+bulldog|boston\s+terrier|cavalier|havanese|bichon|italian\s+greyhound|rat\s+terrier|jack\s+russell|terrier\s+mix)\b",
+    re.IGNORECASE,
+)
+
 SBCT_DEADLINE_RE = re.compile(
     r"Needs Placement By:\s*(\d{1,2}/\d{1,2}/\d{2,4})",
     re.IGNORECASE,
@@ -299,6 +304,25 @@ CITY_FOSTER_LANDERS = [
     },
 ]
 
+
+def is_small_dog(d: dict) -> bool:
+    size_str = (d.get("size") or "").lower()
+    if "small" in size_str:
+        return True
+    wt_m = re.search(r"(\d+(?:\.\d+)?)\s*lbs?", size_str)
+    if wt_m and float(wt_m.group(1)) <= 25.0:
+        return True
+    return bool(SMALL_BREED_RE.search(d.get("breed") or ""))
+
+
+def is_senior_dog(d: dict) -> bool:
+    age_str = (d.get("age") or "").lower()
+    if "senior" in age_str:
+        return True
+    yr_m = re.search(r"(\d+)\s*(?:yrs?|years?)", age_str)
+    return bool(yr_m and int(yr_m.group(1)) >= 7)
+
+
 PROGRAMMATIC_SEO_LANDERS = [
     {
         "slug": "emergency-dog-foster-california",
@@ -356,6 +380,24 @@ PROGRAMMATIC_SEO_LANDERS = [
         "meta_desc": "California municipal shelter dogs eligible for urgent foster placement or adoption to clear kennel space in Oakland, San Jose, Stanislaus, San Bernardino, and Los Angeles.",
         "intro": "At-risk shelter dogs eligible for temporary foster placement or public adoption. Fostering frees critical kennel capacity and immediately removes a dog from euthanasia risk.",
         "filter_fn": lambda d: "foster" in (d.get("needs_type") or "").lower(),
+    },
+    {
+        "slug": "small-dogs-for-adoption-california",
+        "name": "Small Dogs for Adoption & Foster in California",
+        "title": "Small Dogs for Adoption & Urgent Foster in California (Under 25 lbs) | UrgentPaws",
+        "h1": "Small Dogs for Adoption & Urgent Foster in California",
+        "meta_desc": "Adopt or foster small shelter dogs in California (under 25 lbs, Chihuahuas, terriers, and small mixes) facing urgent deadlines in Los Angeles, Bay Area, and Inland Empire.",
+        "intro": "Small shelter dogs (under 25 lbs and small-breed mixes) currently needing adoption, foster homes, or 501(c)(3) rescue placement across California municipal shelters.",
+        "filter_fn": is_small_dog,
+    },
+    {
+        "slug": "senior-dogs-for-adoption-california",
+        "name": "Senior Dogs for Adoption & Foster in California",
+        "title": "Senior Dogs for Adoption & Urgent Foster in California (7+ Years) | UrgentPaws",
+        "h1": "Senior Dogs for Adoption & Urgent Foster in California",
+        "meta_desc": "Adopt or foster senior shelter dogs (7+ years old) in California before their deadline. See active senior dogs in LA, Bay Area, and Inland Empire shelters.",
+        "intro": "Senior dogs (7+ years old) are among the most vulnerable animals in municipal shelters. Adopt directly or offer a quiet foster home through a local 501(c)(3) rescue.",
+        "filter_fn": is_senior_dog,
     },
     {
         "slug": "urgent-huskies-california",
@@ -2627,7 +2669,7 @@ def sync_static_page_navs(shelters: list[dict] | None = None) -> None:
             </div>
           </div>
           <div class="pt-2 border-t border-neutral-100">
-            <p class="text-[11px] font-semibold uppercase tracking-wider text-neutral-400 mb-1.5">By Urgency &amp; Breed</p>
+            <p class="text-[11px] font-semibold uppercase tracking-wider text-neutral-400 mb-1.5">By Urgency, Size &amp; Breed</p>
             <div class="flex flex-wrap gap-x-4 gap-y-1.5 text-neutral-600">
               {intent_links_html}
             </div>
@@ -2639,6 +2681,7 @@ def sync_static_page_navs(shelters: list[dict] | None = None) -> None:
         <span>&copy; 2026 UrgentPaws | Urgent Municipal Shelter Dog Directory</span>
         <div class="flex flex-wrap gap-4">
           <a href="./" class="hover:text-neutral-900">Home</a>
+          <a href="post.html" class="hover:text-neutral-900">Post Helper</a>
           <a href="about-urgent-paws" class="hover:text-neutral-900">About</a>
           <a href="for-shelters" class="hover:text-neutral-900">For Shelters</a>
           <a href="guide" class="hover:text-neutral-900">Guide</a>
@@ -2698,10 +2741,10 @@ def build_seo_faqs(
     city_name: str = "",
 ) -> list[tuple[str, str]]:
     if city_name:
-        foster_q = f"How do I foster a dog in {city_name}, CA right now?"
+        foster_q = f"How do I adopt or foster a dog in {city_name}, CA right now?"
         foster_a = (
-            f"Browse the active {city_name} urgent listings above and note the dog's Animal ID (e.g., A123456). "
-            f"If the card allows direct public foster, contact the shelter desk ({contact or 'listed on the dog card'}) immediately. "
+            f"Browse the active {city_name} listings above and note the dog's Animal ID (e.g., A123456). "
+            f"If the card allows direct public adoption or foster, visit or contact the shelter desk ({contact or 'listed on the dog card'}) immediately. "
             f"If the dog is marked Rescue Pull Only, apply to foster with a local {city_name} 501(c)(3) rescue partner and share the Animal ID so they can place a pull hold."
         )
         cost_q = f"Does it cost money to foster a shelter dog in {city_name}?"
@@ -2712,8 +2755,7 @@ def build_seo_faqs(
     else:
         foster_q = f"Can the public adopt or foster urgent dogs from {page_name}?"
         foster_a = (
-            f"Yes. {page_name} lists foster-eligible at-risk dogs alongside rescue-only cases. "
-            "Include the dog's Animal ID (e.g., A123456) when contacting the foster or rescue desk so staff can check availability before a deadline."
+            f"Yes. {page_name} lists public-adoptable and foster-eligible dogs alongside rescue-only cases. Being on an urgent or 'red list' usually reflects kennel capacity or a treatable illness rather than aggression—include the dog's Animal ID (e.g., A123456) when contacting the shelter desk so staff can check availability before a deadline."
             if foster_capable
             else f"Many urgent dogs on {page_name}'s board are restricted to approved 501(c)(3) rescue partners (Rescue Pull Only). "
             "Individuals who want to foster can apply to foster through a local 501(c)(3) rescue partner and share the dog's Animal ID so the rescue can place a pull hold."
@@ -2728,7 +2770,7 @@ def build_seo_faqs(
         (foster_q, foster_a),
         (cost_q, cost_a),
         (
-            f"How often is this {page_name} urgent dog tracker updated?",
+            f"How often is this {page_name} dog adoption & urgent tracker updated?",
             f"UrgentPaws syncs directly with {page_name}'s public feed every 3 hours and automatically removes dogs whose deadlines have passed or that have been marked adopted or rescued. Location: {address or 'California'}.",
         ),
     ]
@@ -3251,12 +3293,13 @@ def render_directory_html(
         <img src="logo.png" alt="UrgentPaws logo" class="brand-logo" onerror="this.style.display='none'">
         <div>
           <div class="brand-title">UrgentPaws</div>
-          <div class="brand-sub">Live California shelter deadlines, updated every 3 hours. See how to foster or help a dog before their time runs out.</div>
+          <div class="brand-sub">California shelter dog adoption &amp; live urgent deadlines, updated every 3 hours.</div>
         </div>
       </a>
 
       <nav class="nav-links" aria-label="Primary navigation">
         <a href="/">Urgent Dogs</a>
+        <a href="/post.html">Post Helper</a>
         <a href="/about-urgent-paws">About</a>
         <a href="/for-shelters">For Shelters</a>
         <a href="/guide">Guide</a>
@@ -3274,6 +3317,7 @@ def render_directory_html(
 
       <nav id="mobileNavDrawer" class="mobile-drawer" aria-label="Mobile navigation">
         <a href="/">Urgent Dogs</a>
+        <a href="/post.html">Post Helper</a>
         <a href="/about-urgent-paws">About</a>
         <a href="/for-shelters">For Shelters</a>
         <a href="/guide">Guide</a>
@@ -3316,7 +3360,7 @@ def render_directory_html(
           {city_dir_block}
           <p class="footer-subhead">By Shelter</p>
           <p class="footer-shelters-list">{footer_shelter_links}</p>
-          <p class="footer-subhead">By Urgency, Foster Eligibility &amp; Breed</p>
+          <p class="footer-subhead">By Urgency, Size &amp; Breed</p>
           <p class="footer-shelters-list">{footer_intent_links}</p>
         </div>
       </details>
@@ -3324,6 +3368,7 @@ def render_directory_html(
         <span>&copy; 2026 UrgentPaws | Urgent Municipal Shelter Dog Directory</span>
         <div class="footer-bottom-links">
           <a href="/">Home</a>
+          <a href="/post.html">Post Helper</a>
           <a href="/about-urgent-paws">About</a>
           <a href="/for-shelters">For Shelters</a>
           <a href="/guide">Guide</a>
@@ -3409,17 +3454,17 @@ def generate_static_seo_pages(unique_dogs: list[dict], shelters: list[dict], now
         )
         sample_clause = f" Currently available: {sample_dogs}." if sample_dogs else ""
 
-        city_title = f"Dogs Available for Foster in {city_name}, CA ({len(city_dogs)} Urgent Dogs) | UrgentPaws"
+        city_title = f"Dog Adoption & Foster in {city_name}, CA ({len(city_dogs)} Urgent Dogs) | UrgentPaws"
         city_desc = (
-            f"Browse {len(city_dogs)} dogs available for foster in {city_name}, CA right now.{sample_clause} "
-            f"Offer a 2-4 week temporary foster home through a local 501(c)(3) rescue or municipal shelter."
+            f"Browse {len(city_dogs)} urgent shelter dogs for adoption or foster in {city_name}, CA right now.{sample_clause} "
+            f"Adopt directly or offer a 2-4 week temporary foster home through a local 501(c)(3) rescue."
         )
 
         page_html = render_directory_html(
             page_url=page_url,
             title=city_title,
             meta_desc=city_desc,
-            h1=f"Dogs Available for Foster in {city_name}, CA",
+            h1=f"Dog Adoption & Urgent Foster in {city_name}, CA",
             breadcrumb_label=f"Foster Dogs in {city_name}",
             intro=city_cfg["intro"],
             address=city_cfg.get("address") or "",
@@ -3455,13 +3500,13 @@ def generate_static_seo_pages(unique_dogs: list[dict], shelters: list[dict], now
         sample_clause = f" Currently listed: {sample_dogs}." if sample_dogs else ""
 
         dynamic_title = (
-            f"{cfg['name']} Urgent Dogs & Red List ({len(shelter_dogs)} Active - Foster or Pull) | UrgentPaws"
+            f"{cfg['name']} Dog Adoption & Urgent Dogs ({len(shelter_dogs)} Active) | UrgentPaws"
             if shelter_dogs
-            else cfg["title"]
+            else f"{cfg['name']} Dog Adoption & Urgent Shelter Dogs | UrgentPaws"
         )
         dynamic_desc = (
-            f"Live {cfg['name']} euthanasia & red list tracker updated every 3 hours.{sample_clause} "
-            f"See Animal IDs, deadlines, and how to offer a 2-4 week foster home."
+            f"Adopt or foster urgent dogs at {cfg['name']} (updated every 3 hours).{sample_clause} "
+            f"View Animal IDs, deadlines, walk-in adoption details, and 501(c)(3) rescue contacts."
         )
 
         page_html = render_directory_html(
@@ -3513,6 +3558,7 @@ def generate_static_seo_pages(unique_dogs: list[dict], shelters: list[dict], now
 
     static_pages = [
         ("", "hourly", "1.0"),
+        ("/post.html", "daily", "0.7"),
         ("/about-urgent-paws", "weekly", "0.6"),
         ("/for-shelters", "weekly", "0.6"),
         ("/guide", "weekly", "0.6"),
