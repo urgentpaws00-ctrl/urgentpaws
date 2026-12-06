@@ -348,28 +348,40 @@
       ctx.fillStyle = "#18181b";
       ctx.fillRect(0, 0, W, H);
 
-      const dogKey = dog.id || dog.animal_id || String(idx);
+     const dogKey = dog.id || dog.animal_id || String(idx);
       const overrideSrc = localPhotoOverrides[dogKey];
-      const src = overrideSrc || (dog.photo_url || "").replace(/^http:\/\//i, "https://");
+      const directSrc = overrideSrc || (dog.photo_url || "").replace(/^http:\/\//i, "https://");
+      const proxySrc = directSrc && !overrideSrc
+        ? `https://wsrv.nl/?url=${encodeURIComponent(directSrc)}&w=1200&output=jpg`
+        : "";
+
+      function loadCorsImage(url, useCors) {
+        return new Promise((resolve, reject) => {
+          const im = new Image();
+          if (useCors) im.crossOrigin = "anonymous";
+          im.onload = () => resolve(im);
+          im.onerror = reject;
+          im.src = url;
+        });
+      }
 
       try {
-        const img = new Image();
-        if (!overrideSrc) img.crossOrigin = "anonymous";
-        await new Promise((resolve, reject) => {
-          img.onload = resolve;
-          img.onerror = reject;
-          img.src = src;
-        });
+        let img;
+        try {
+          img = await loadCorsImage(directSrc, !overrideSrc);
+        } catch {
+          if (!proxySrc) throw new Error("No proxy available");
+          img = await loadCorsImage(proxySrc, true);
+        }
 
         const scale = Math.max(W / img.width, PHOTO_H / img.height);
         const nw = img.width * scale;
         const nh = img.height * scale;
         ctx.drawImage(img, (W - nw) / 2, (PHOTO_H - nh) / 2, nw, nh);
       } catch (e) {
-        alert("This shelter's image server blocks direct card export. Tap 'Raw Photo' to save the image, then tap 'Swap Photo' to upload it from your device and export the 4:5 card.");
+        alert("Could not load this photo for card export. Tap 'Raw Photo' to save the image, then tap 'Swap Photo' to upload it from your device.");
         return;
       }
-
       ctx.fillStyle = "#18181b";
       ctx.fillRect(0, PHOTO_H, W, H - PHOTO_H);
 
