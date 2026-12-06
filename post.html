@@ -168,7 +168,20 @@
     .btn-copy.copied { background: #16a34a; }
     .btn-dl { background: #f59e0b; color: #111827; }
     .btn-raw { background: #374151; color: #f9fafb; }
-    .btn-upload { background: #374151; color: #fbbf24; display: inline-block; }
+    .btn-upload {
+      position: relative;
+      background: #374151;
+      color: #fbbf24;
+      display: inline-block;
+    }
+    .sr-only-input {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      opacity: 0;
+      overflow: hidden;
+      pointer-events: none;
+    }
     .note { font-size: 12px; color: #9ca3af; margin-top: 16px; line-height: 1.5; }
   </style>
 </head>
@@ -194,7 +207,7 @@
 
     <div class="grid" id="dogGrid">Loading live feed...</div>
     <p class="note">
-      <strong>Tip on 4:5 Cards:</strong> Many municipal shelter servers block direct canvas export (CORS). If "Save 4:5 Card" is blocked, click <strong>Raw Photo</strong> to save the photo (or upload a video screenshot via <strong>Local Photo</strong>) to export the 1080×1350 card cleanly.
+      <strong>Tip on 4:5 Cards:</strong> Many municipal shelter servers block direct canvas export (CORS). If "Save 4:5" is blocked, click <strong>Raw Photo</strong> to save the photo (or upload a video screenshot via <strong>Local Photo</strong>) to export the 1080×1350 card cleanly. On iPhone, tap Safari's Share button after saving to add the 4:5 card to your Photos.
     </p>
   </div>
 
@@ -278,11 +291,13 @@
       ctx.fillStyle = "#18181b";
       ctx.fillRect(0, 0, W, H);
 
-      const src = localPhotoOverrides[idx] || (dog.photo_url || "").replace(/^http:\/\//i, "https://");
+      const dogKey = dog.id || dog.animal_id || String(idx);
+      const overrideSrc = localPhotoOverrides[dogKey];
+      const src = overrideSrc || (dog.photo_url || "").replace(/^http:\/\//i, "https://");
 
       try {
         const img = new Image();
-        if (!localPhotoOverrides[idx]) img.crossOrigin = "anonymous";
+        if (!overrideSrc) img.crossOrigin = "anonymous";
         await new Promise((resolve, reject) => {
           img.onload = resolve;
           img.onerror = reject;
@@ -334,11 +349,31 @@
       ctx.fillText(`Details & Shelter Link → urgentpaws.org/?dog=${aid}`, 48, H - 52);
 
       try {
-        const link = document.createElement("a");
+        const dataUrl = canvas.toDataURL("image/jpeg", 0.92);
         const safeName = (dog.name || "dog").toLowerCase().replace(/[^a-z0-9]+/g, "-");
+        const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+
+        if (isIOS) {
+          const w = window.open("", "_blank");
+          if (w) {
+            w.document.write(
+              `<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>urgentpaws-${safeName}.jpg</title></head>` +
+              `<body style="margin:0;background:#111;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;color:#fff;font-family:-apple-system,sans-serif;">` +
+              `<p style="font-size:13px;margin:12px;">Press &amp; hold the image below, then tap <strong>Save to Photos</strong></p>` +
+              `<img src="${dataUrl}" style="max-width:100%;height:auto;" alt="UrgentPaws Card">` +
+              `</body></html>`
+            );
+            w.document.close();
+            return;
+          }
+        }
+
+        const link = document.createElement("a");
         link.download = `urgentpaws-${safeName}.jpg`;
-        link.href = canvas.toDataURL("image/jpeg", 0.92);
+        link.href = dataUrl;
+        document.body.appendChild(link);
         link.click();
+        link.remove();
       } catch (err) {
         alert("Browser security blocked exporting this remote photo. Use 'Local Photo' to select a saved screenshot and export the 4:5 card.");
       }
@@ -369,7 +404,8 @@
       filtered.forEach((d, i) => {
         const caption = buildCaption(d, currentFormat);
         const aid = d.animal_id || d.id || "";
-        const photoSrc = localPhotoOverrides[i] || (d.photo_url || "").replace(/^http:\/\//i, "https://");
+        const dogKey = d.id || d.animal_id || String(i);
+        const photoSrc = localPhotoOverrides[dogKey] || (d.photo_url || "").replace(/^http:\/\//i, "https://");
         const statusTag = isRescueOnly(d) ? "Rescue Only" : "Foster / Adopt";
         const card = document.createElement("div");
         card.className = "card";
@@ -393,7 +429,7 @@
             <a class="btn-link btn-raw" href="${photoSrc}" target="_blank" rel="noopener">Raw Photo</a>
             <label class="btn-upload">
               Local Photo
-              <input type="file" accept="image/*" data-idx="${i}" hidden>
+              <input type="file" accept="image/*" class="sr-only-input" data-idx="${i}">
             </label>
           </div>
         `;
@@ -421,13 +457,20 @@
 
       grid.querySelectorAll("input[type='file']").forEach(input => {
         input.addEventListener("change", (e) => {
-          const file = e.target.files?.[0];
+          const file = e.target.files && e.target.files[0];
           if (!file) return;
-          const idx = input.dataset.idx;
-          const objUrl = URL.createObjectURL(file);
-          localPhotoOverrides[idx] = objUrl;
-          const imgEl = document.getElementById(`img-${idx}`);
-          if (imgEl) imgEl.src = objUrl;
+          const idx = Number(input.dataset.idx);
+          const dog = filtered[idx];
+          const dogKey = (dog && (dog.id || dog.animal_id)) || String(idx);
+          const reader = new FileReader();
+          reader.onload = () => {
+            const dataUrl = reader.result;
+            localPhotoOverrides[dogKey] = dataUrl;
+            const imgEl = document.getElementById(`img-${idx}`);
+            if (imgEl) imgEl.src = dataUrl;
+          };
+          reader.readAsDataURL(file);
+          input.value = "";
         });
       });
     }
