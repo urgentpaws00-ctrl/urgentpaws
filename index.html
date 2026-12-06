@@ -3,14 +3,46 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>California Shelter Euthanasia &amp; Red List Dogs | UrgentPaws</title>
-  <meta name="description" content="Live tracker of urgent California shelter dogs on euthanasia lists and red lists. Adopt, foster, or place 501(c)(3) rescue pulls with direct Animal IDs and shelter links." />
+  <title>California Shelter Dog Adoption &amp; Urgent Red List Dogs | UrgentPaws</title>
+  <meta name="description" content="Adopt or foster urgent California shelter dogs before their deadline. Live directory of public-adoptable and 501(c)(3) rescue-only dogs with Animal IDs, shelter hours, and direct links." />
   <link rel="canonical" href="https://www.urgentpaws.org/" />
   <link rel="icon" href="logo.png" type="image/png" />
-  <meta property="og:title" content="California Shelter Euthanasia &amp; Red List Dogs | UrgentPaws" />
-  <meta property="og:description" content="Live tracker of urgent California shelter dogs on euthanasia lists and red lists. Adopt, foster, or place 501(c)(3) rescue pulls with direct Animal IDs and shelter links." />
+  <meta property="og:title" content="California Shelter Dog Adoption &amp; Urgent Red List Dogs | UrgentPaws" />
+  <meta property="og:description" content="Adopt or foster urgent California shelter dogs before their deadline. Live directory of public-adoptable and 501(c)(3) rescue-only dogs with Animal IDs and shelter links." />
   <meta property="og:url" content="https://www.urgentpaws.org/" />
   <meta property="og:image" content="https://www.urgentpaws.org/logo.png" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+      {
+        "@type": "Question",
+        "name": "What does 'red list' or 'urgent' mean at a California animal shelter?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Urgent or red-list status means a shelter dog faces an upcoming euthanasia deadline—most often due to severe kennel overcrowding, length of stay, or minor treatable illnesses like kennel cough, rather than aggression."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "How do I adopt or foster a Rescue Only shelter dog?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Individuals cannot adopt a Rescue Only dog directly at the shelter counter, but approved 501(c)(3) rescues can pull the dog if you commit to a 2 to 4 week temporary foster home. Partner rescues typically cover veterinary care and supplies."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Are adoption fees waived for urgent California shelter dogs?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Many California municipal shelters waive or reduce adoption fees during high-capacity alerts and weekend adoption events. Check the dog's official shelter listing or contact the shelter desk with their Animal ID."
+        }
+      }
+    ]
+  }
+  </script>
   <script src="https://cdn.tailwindcss.com"></script>
 </head>
 <body class="bg-neutral-100 text-neutral-900 min-h-screen flex flex-col">
@@ -22,7 +54,7 @@
           <div class="min-w-0">
             <h1 class="text-lg sm:text-xl font-bold tracking-tight leading-none">UrgentPaws</h1>
             <p class="hidden sm:block text-xs text-neutral-600 mt-0.5">
-              Live California shelter deadlines, updated every 3 hours. See how to foster or help a dog before their time runs out.
+              California shelter dog adoption &amp; live urgent deadlines, updated every 3 hours. Adopt, foster, or help a dog before time runs out.
             </p>
           </div>
         </a>
@@ -144,7 +176,7 @@
   <main class="w-full px-3.5 sm:px-6 lg:px-8 py-3.5 sm:py-5 flex-1">
     <details class="group rounded-xl border border-neutral-200 bg-white px-4 py-3 mb-3.5 shadow-2xs">
       <summary class="flex items-center justify-between gap-2 cursor-pointer list-none text-xs sm:text-sm font-semibold text-neutral-900 select-none">
-        <span>New to fostering? How Rescue Only vs. Public Adoption works</span>
+        <span>New to urgent shelter dogs? How Red List, Public Adoption &amp; Rescue Only work</span>
         <svg class="w-4 h-4 text-neutral-500 shrink-0 transition-transform group-open:rotate-180" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
           <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd" />
         </svg>
@@ -152,7 +184,7 @@
       <div class="mt-2.5 pt-2.5 border-t border-neutral-100 grid grid-cols-1 md:grid-cols-2 gap-3 text-xs text-neutral-700 leading-relaxed">
         <div class="rounded-lg bg-neutral-50 border border-neutral-200/80 p-3">
           <p class="font-bold text-neutral-900 mb-1">Open to Public (Adopt or Shelter Foster)</p>
-          <p>You can walk into the shelter directly with the dog's Animal ID before their deadline to adopt or apply through the shelter's foster program.</p>
+          <p>Being on an urgent or "red list" usually means kennel overcrowding or a treatable illness—not aggression. You can walk into the shelter directly with the dog's Animal ID before their deadline to adopt or apply to foster.</p>
         </div>
         <div class="rounded-lg bg-red-50/60 border border-red-200/80 p-3">
           <p class="font-bold text-red-950 mb-1">Rescue Only (501(c)(3) Pull Required)</p>
@@ -221,11 +253,13 @@
             <div id="footerShelterLinks" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-x-4 gap-y-1.5 text-neutral-600"></div>
           </div>
           <div class="pt-2 border-t border-neutral-100">
-            <p class="text-[11px] font-semibold uppercase tracking-wider text-neutral-400 mb-1.5">By Urgency &amp; Breed</p>
+            <p class="text-[11px] font-semibold uppercase tracking-wider text-neutral-400 mb-1.5">By Urgency, Size &amp; Breed</p>
             <div class="flex flex-wrap gap-x-4 gap-y-1.5 text-neutral-600">
               <a href="california-shelter-euthanasia-list" class="hover:text-neutral-950 underline">Euthanasia &amp; Red List</a>
               <a href="rescue-only-dogs-california" class="hover:text-neutral-950 underline">Rescue Only (501c3)</a>
               <a href="foster-urgent-shelter-dogs-california" class="hover:text-neutral-950 underline">Foster Urgent</a>
+              <a href="small-dogs-for-adoption-california" class="hover:text-neutral-950 underline">Small Dogs for Adoption</a>
+              <a href="senior-dogs-for-adoption-california" class="hover:text-neutral-950 underline">Senior Dogs for Adoption</a>
               <a href="urgent-huskies-california" class="hover:text-neutral-950 underline">Urgent Huskies</a>
               <a href="urgent-german-shepherds-california" class="hover:text-neutral-950 underline">Urgent German Shepherds</a>
               <a href="urgent-pit-bulls-california" class="hover:text-neutral-950 underline">Urgent Pit Bulls</a>
