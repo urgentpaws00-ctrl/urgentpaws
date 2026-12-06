@@ -404,6 +404,7 @@
       const region = inferRegion(dog);
       const shelterCfg = sheltersBySlug[dog.shelter_slug] || {};
       const listingUrl = safeUrl(dog.listing_url);
+      const postHelperUrl = aid ? `post.html?dog=${encodeURIComponent(aid)}` : 'post.html';
       const notesBlockHtml = formatModalNotesHtml(dog);
 
       badgeEl.textContent = rescueOnly ? `Rescue Only — ${reasonTag}` : `Open to Public — ${reasonTag}`;
@@ -468,6 +469,12 @@
             `}
           </div>
           ${shelterCfg.contact ? `<p class="text-[11px] text-neutral-500 pt-1">Shelter desk: ${escapeHtml(shelterCfg.contact)}</p>` : ''}
+          <div class="pt-2 border-t border-neutral-100 flex items-center justify-between text-xs">
+            <span class="text-neutral-500">Sharing this dog on Reddit or IG?</span>
+            <a href="${postHelperUrl}" class="font-semibold text-neutral-900 underline hover:text-red-700">
+              Open Post Helper →
+            </a>
+          </div>
         `;
 
         const copyBtn = document.getElementById('copyFosterOfferBtn');
@@ -506,6 +513,12 @@
               class="block w-full text-center rounded-full bg-neutral-900 text-white text-xs font-semibold py-2.5 px-4 hover:bg-neutral-800"
             >
               Open Official Shelter Listing
+            </a>
+          </div>
+          <div class="pt-2 border-t border-neutral-100 flex items-center justify-between text-xs">
+            <span class="text-neutral-500">Sharing this dog on Reddit or IG?</span>
+            <a href="${postHelperUrl}" class="font-semibold text-neutral-900 underline hover:text-red-700">
+              Open Post Helper →
             </a>
           </div>
         `;
