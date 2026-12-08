@@ -6,10 +6,18 @@ on:
     - cron: "17 15 * * *"
   workflow_dispatch:
     inputs:
+      shelter:
+        description: "Optional shelter name or slug (e.g. Oakland Animal Services or oakland)"
+        required: false
+        default: ""
       dog_ids:
         description: "Optional comma-separated dog IDs (leave blank for automatic)"
         required: false
         default: ""
+      count:
+        description: "Max number of dogs to feature (1-8, default 5)"
+        required: false
+        default: "5"
 
 permissions:
   contents: write
@@ -54,13 +62,21 @@ jobs:
 
       - name: Generate 9:16 Reel MP4 and Caption
         env:
+          CUSTOM_SHELTER: ${{ github.event.inputs.shelter }}
           CUSTOM_IDS: ${{ github.event.inputs.dog_ids }}
+          CUSTOM_COUNT: ${{ github.event.inputs.count }}
         run: |
-          if [ -n "$CUSTOM_IDS" ]; then
-            python generate_reel.py --ids "$CUSTOM_IDS"
-          else
-            python generate_reel.py
+          ARGS=()
+          if [ -n "$CUSTOM_SHELTER" ]; then
+            ARGS+=(--shelter "$CUSTOM_SHELTER")
           fi
+          if [ -n "$CUSTOM_IDS" ]; then
+            ARGS+=(--ids "$CUSTOM_IDS")
+          fi
+          if [ -n "$CUSTOM_COUNT" ]; then
+            ARGS+=(--count "$CUSTOM_COUNT")
+          fi
+          python generate_reel.py "${ARGS[@]}"
 
       - name: Upload Reel Artifact
         uses: actions/upload-artifact@v4
