@@ -13,7 +13,7 @@ from playwright.sync_api import sync_playwright
 
 PT_TZ = ZoneInfo("America/Los_Angeles")
 HISTORY_FILE = "reel_history.json"
-COVER_SECONDS = 2.2
+COVER_SECONDS = 2.6
 DOG_SECONDS = 3.2
 CTA_SECONDS = 4.0
 
@@ -49,6 +49,39 @@ PLACEHOLDER_URL_KEYWORDS = (
 # Add MD5 hashes of any shelter "No Image Available" graphics if encountered
 KNOWN_PLACEHOLDER_HASHES: set[str] = set()
 _VALID_PHOTO_CACHE: dict[str, bool] = {}
+
+
+def load_shelters_lookup() -> dict[str, dict]:
+    """Loads shelters.json if present, keyed by lowercase slug and name."""
+    if not os.path.exists("shelters.json"):
+        return {}
+    try:
+        with open("shelters.json", "r", encoding="utf-8") as f:
+            shelters = json.load(f)
+        lookup: dict[str, dict] = {}
+        for s in shelters:
+            slug = (s.get("slug") or "").strip().lower()
+            name = (s.get("name") or "").strip().lower()
+            if slug:
+                lookup[slug] = s
+            if name:
+                lookup[name] = s
+        return lookup
+    except Exception:
+        return {}
+
+
+def matches_shelter(dog: dict, shelter_query: str) -> bool:
+    """Matches a dog against a shelter name, slug, or city query."""
+    q = re.sub(r"[^a-z0-9]+", " ", shelter_query.lower()).strip()
+    if not q:
+        return True
+    haystack = " ".join(
+        str(dog.get(k) or "")
+        for k in ("shelter_slug", "shelter", "city")
+    ).lower()
+    norm_hay = re.sub(r"[^a-z0-9]+", " ", haystack).strip()
+    return q in norm_hay
 
 
 def has_real_photo(dog: dict) -> bool:
@@ -201,7 +234,7 @@ def load_history() -> dict:
     return {"dog_ids": [], "shelters": []}
 
 
-def save_history_batch(dogs: list[dict]) -> None:
+def save_history_batch(dogs: list[dict], record_shelters: bool = True) -> None:
     hist = load_history()
     ids = list(hist["dog_ids"])
     shelters = list(hist["shelters"])
@@ -212,7 +245,7 @@ def save_history_batch(dogs: list[dict]) -> None:
         if dog_id:
             ids = [x for x in ids if x != dog_id]
             ids.append(dog_id)
-        if shelter:
+        if record_shelters and shelter:
             shelters.append(shelter)
 
     hist["dog_ids"] = ids[-60:]
@@ -254,6 +287,7 @@ def load_dogs_by_ids(target_ids: list[str]) -> list[dict]:
 def select_reel_dogs(
     count: int = 5,
     exclude_ids: set[str] | None = None,
+    shelter_filter: str = "",
     save_history: bool = True,
 ) -> list[dict]:
     if not os.path.exists("dogs.json"):
@@ -272,6 +306,9 @@ def select_reel_dogs(
 
     pool: list[tuple[dict, int | None]] = []
     for d in dogs:
+        if shelter_filter and not matches_shelter(d, shelter_filter):
+            continue
+
         uid = (d.get("id") or "").lower().strip()
         aid = (d.get("animal_id") or "").lower().strip()
         if uid in excluded or aid in excluded:
@@ -283,7 +320,8 @@ def select_reel_dogs(
         pool.append((d, days_away))
 
     if not pool:
-        raise ValueError("No active non-expired dogs found in dogs.json.")
+        scope = f" for shelter '{shelter_filter}'" if shelter_filter else ""
+        raise ValueError(f"No active non-expired dogs found in dogs.json{scope}.")
 
     def rank_key(item: tuple[dict, int | None]) -> tuple:
         d, days_away = item
@@ -291,7 +329,7 @@ def select_reel_dogs(
         already_used = 1 if dog_uid in recently_featured else 0
         has_url = 0 if (d.get("photo_url") or "").startswith("http") else 1
         shelter_key = (d.get("shelter") or "").strip().lower()
-        recent_shelter_penalty = 1 if shelter_key in recent_shelters else 0
+        recent_shelter_penalty = 0 if shelter_filter else (1 if shelter_key in recent_shelters else 0)
         _, is_fallback_name = extract_display_name(d)
         has_real_name = 1 if is_fallback_name else 0
 
@@ -340,28 +378,59 @@ def select_reel_dogs(
             if len(verified_pool) >= count:
                 break
 
-    chosen: list[dict] = []
-    used_shelters_in_batch: set[str] = set()
-    remainder: list[dict] = []
+    if shelter_filter:
+        chosen = verified_pool[:count]
+    else:
+        chosen = []
+        used_shelters_in_batch: set[str] = set()
+        remainder: list[dict] = []
 
-    for d in verified_pool:
-        if len(chosen) >= count:
-            break
-        s_key = (d.get("shelter") or "").strip().lower()
-        if s_key and s_key not in used_shelters_in_batch:
+        for d in verified_pool:
+            if len(chosen) >= count:
+                break
+            s_key = (d.get("shelter") or "").strip().lower()
+            if s_key and s_key not in used_shelters_in_batch:
+                chosen.append(d)
+                used_shelters_in_batch.add(s_key)
+            else:
+                remainder.append(d)
+
+        for d in remainder:
+            if len(chosen) >= count:
+                break
             chosen.append(d)
-            used_shelters_in_batch.add(s_key)
-        else:
-            remainder.append(d)
-
-    for d in remainder:
-        if len(chosen) >= count:
-            break
-        chosen.append(d)
 
     if save_history:
-        save_history_batch(chosen)
+        save_history_batch(chosen, record_shelters=not bool(shelter_filter))
     return chosen
+
+
+def resolve_shelter_context(dogs: list[dict], shelter_filter: str = "") -> dict | None:
+    """Returns shelter metadata if all dogs belong to one shelter or --shelter was specified."""
+    if not dogs:
+        return None
+    slugs = {(d.get("shelter_slug") or "").strip().lower() for d in dogs if d.get("shelter_slug")}
+    names = {(d.get("shelter") or "").strip() for d in dogs if d.get("shelter")}
+    if not shelter_filter and len(slugs) > 1 and len(names) > 1:
+        return None
+
+    lookup = load_shelters_lookup()
+    first = dogs[0]
+    slug_key = (first.get("shelter_slug") or "").strip().lower()
+    name_key = (first.get("shelter") or "").strip().lower()
+    cfg = lookup.get(slug_key) or lookup.get(name_key) or {}
+
+    shelter_name = cfg.get("name") or first.get("shelter") or shelter_filter
+    city = first.get("city") or ""
+    county = first.get("county") or ""
+    address = cfg.get("address") or ", ".join(x for x in [city, f"{county} County" if county else "", "CA"] if x)
+    return {
+        "name": shelter_name,
+        "city": city,
+        "county": county,
+        "address": address,
+        "rescue_email": cfg.get("rescue_email") or first.get("rescue_email") or "",
+    }
 
 
 def base_vertical_shell(body_html: str) -> str:
@@ -389,23 +458,55 @@ def base_vertical_shell(body_html: str) -> str:
 """
 
 
-def build_cover_slide_html(dogs: list[dict]) -> str:
+def build_cover_slide_html(dogs: list[dict], shelter_ctx: dict | None = None) -> str:
     today_label = datetime.now(PT_TZ).strftime("%b %d, %Y")
-    photos = [d.get("photo_url") for d in dogs if (d.get("photo_url") or "").startswith("http")][:4]
-    while len(photos) < 4:
-        photos.append(photos[0] if photos else "")
+    all_with_photos = [d for d in dogs if (d.get("photo_url") or "").startswith("http")]
+    featured = all_with_photos[:4]
+    extra_count = max(0, len(dogs) - len(featured))
 
-    grid_cells = "".join(
-        f'<div class="cell"><img src="{html.escape(p)}" alt="" /></div>' if p else '<div class="cell"></div>'
-        for p in photos
-    )
+    if shelter_ctx:
+        pill_label = f"🚨 {shelter_ctx['name']}"
+        headline = f"{len(dogs)} Urgent Dog{'s' if len(dogs) != 1 else ''} at {shelter_ctx['name']}"
+        sub_line = shelter_ctx["address"]
+    else:
+        pill_label = "🚨 California Red List"
+        headline = f"{len(dogs)} Urgent Shelter Dog{'s' if len(dogs) != 1 else ''} Out of Time"
+        regions = []
+        for d in dogs:
+            loc = (d.get("county") or d.get("city") or "").strip()
+            if loc and loc not in regions:
+                regions.append(loc)
+        sub_line = " • ".join(regions[:4]) if regions else "California Municipal Shelters"
 
-    regions = []
-    for d in dogs:
-        loc = (d.get("county") or d.get("city") or "").strip()
-        if loc and loc not in regions:
-            regions.append(loc)
-    region_line = " • ".join(regions[:4]) if regions else "California Municipal Shelters"
+    count = len(featured)
+    if count <= 1:
+        grid_css = "grid-template-columns: 1fr; grid-template-rows: 1fr;"
+    elif count == 2:
+        grid_css = "grid-template-columns: 1fr; grid-template-rows: 1fr 1fr;"
+    elif count == 3:
+        grid_css = "grid-template-columns: 1fr 1fr; grid-template-rows: 1.15fr 0.85fr;"
+    else:
+        grid_css = "grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr;"
+
+    cells_html = []
+    for idx, d in enumerate(featured):
+        p = html.escape((d.get("photo_url") or "").strip())
+        d_name, _ = extract_display_name(d)
+        span_style = ' style="grid-column: span 2;"' if (count == 3 and idx == 0) else ""
+        more_pill = (
+            f'<span class="more-pill">+{extra_count} more inside</span>'
+            if (idx == len(featured) - 1 and extra_count > 0)
+            else ""
+        )
+        cells_html.append(
+            f'<div class="cell"{span_style}>'
+            f'<img src="{p}" alt="{html.escape(d_name)}" />'
+            f'{more_pill}'
+            f'<div class="cell-fade"></div>'
+            f'<div class="cell-tag"><strong>{html.escape(d_name)}</strong></div>'
+            f'</div>'
+        )
+    grid_cells = "".join(cells_html)
 
     return base_vertical_shell(f"""
   <style>
@@ -416,109 +517,136 @@ def build_cover_slide_html(dogs: list[dict]) -> str:
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      padding: 130px 56px 175px;
+      padding: 115px 48px 155px;
       background: #0f172a;
     }}
-    .collage {{
-      position: absolute;
-      inset: 0;
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      grid-template-rows: 1fr 1fr;
-      gap: 6px;
-      opacity: 0.48;
-    }}
-    .cell {{ overflow: hidden; background: #1e293b; }}
-    .cell img {{
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      object-position: center 22%;
-      filter: contrast(1.06) saturate(1.08);
-    }}
-    .vignette {{
-      position: absolute;
-      inset: 0;
-      background: linear-gradient(180deg, rgba(15,23,42,0.88) 0%, rgba(15,23,42,0.42) 45%, rgba(15,23,42,0.97) 100%);
-    }}
     .top-bar {{
-      position: relative;
-      z-index: 10;
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 14px;
     }}
     .pill-red {{
       background: #dc2626;
       color: #fff;
-      font-size: 28px;
+      font-size: 25px;
       font-weight: 900;
-      padding: 13px 26px;
+      padding: 12px 22px;
       border-radius: 999px;
-      letter-spacing: 0.04em;
+      letter-spacing: 0.03em;
       text-transform: uppercase;
-      box-shadow: 0 8px 24px rgba(0,0,0,0.45);
     }}
     .pill-date {{
-      background: rgba(15, 23, 42, 0.84);
-      border: 2px solid rgba(255,255,255,0.25);
+      background: #1e293b;
+      border: 2px solid rgba(255,255,255,0.22);
       color: #f8fafc;
-      font-size: 27px;
+      font-size: 25px;
       font-weight: 700;
-      padding: 11px 22px;
+      padding: 10px 20px;
+      border-radius: 999px;
+      flex-shrink: 0;
+    }}
+    .showcase-grid {{
+      margin: 26px 0;
+      flex: 1;
+      display: grid;
+      {grid_css}
+      gap: 14px;
+      min-height: 0;
+    }}
+    .cell {{
+      position: relative;
+      border-radius: 24px;
+      overflow: hidden;
+      background: #1e293b;
+      border: 2px solid rgba(255,255,255,0.14);
+      box-shadow: 0 12px 28px rgba(0,0,0,0.45);
+    }}
+    .cell img {{
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center 20%;
+      filter: brightness(1.06) contrast(1.05) saturate(1.08);
+    }}
+    .more-pill {{
+      position: absolute;
+      top: 16px;
+      right: 16px;
+      z-index: 5;
+      background: rgba(15, 23, 42, 0.88);
+      border: 1.5px solid rgba(255,255,255,0.3);
+      color: #ffffff;
+      font-size: 21px;
+      font-weight: 800;
+      padding: 7px 14px;
       border-radius: 999px;
     }}
+    .cell-fade {{
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, rgba(15,23,42,0) 68%, rgba(15,23,42,0.88) 100%);
+    }}
+    .cell-tag {{
+      position: absolute;
+      left: 20px;
+      right: 20px;
+      bottom: 16px;
+    }}
+    .cell-tag strong {{
+      font-size: 32px;
+      font-weight: 900;
+      color: #ffffff;
+      text-shadow: 0 2px 8px rgba(0,0,0,0.75);
+    }}
     .hero-copy {{
-      position: relative;
-      z-index: 10;
-      margin-top: auto;
+      padding-top: 4px;
     }}
     .kicker {{
-      font-size: 32px;
+      font-size: 26px;
       font-weight: 800;
       color: #fca5a5;
       text-transform: uppercase;
       letter-spacing: 0.06em;
-      margin-bottom: 18px;
+      margin-bottom: 10px;
     }}
     h1 {{
-      font-size: 86px;
+      font-size: 62px;
       font-weight: 900;
-      line-height: 1.04;
-      letter-spacing: -0.025em;
+      line-height: 1.06;
+      letter-spacing: -0.02em;
       color: #ffffff;
     }}
     .sub {{
-      margin-top: 24px;
-      font-size: 35px;
-      line-height: 1.35;
-      color: #e2e8f0;
+      margin-top: 12px;
+      font-size: 29px;
+      line-height: 1.3;
+      color: #cbd5e1;
       font-weight: 600;
     }}
     .cta-bar {{
-      margin-top: 40px;
+      margin-top: 24px;
       background: #dc2626;
-      border-radius: 22px;
-      padding: 24px 32px;
+      border-radius: 20px;
+      padding: 20px 28px;
       display: flex;
       justify-content: space-between;
       align-items: center;
-      font-size: 31px;
+      font-size: 28px;
       font-weight: 900;
       box-shadow: 0 12px 30px rgba(220, 38, 38, 0.35);
     }}
   </style>
   <div class="cover">
-    <div class="collage">{grid_cells}</div>
-    <div class="vignette"></div>
     <div class="top-bar">
-      <span class="pill-red">🚨 California Red List</span>
+      <span class="pill-red">{html.escape(pill_label)}</span>
       <span class="pill-date">{html.escape(today_label)}</span>
     </div>
+    <div class="showcase-grid">{grid_cells}</div>
     <div class="hero-copy">
       <div class="kicker">2–4 Week Fosters &amp; Rescues Needed</div>
-      <h1>{len(dogs)} Urgent Shelter Dogs Out of Time</h1>
-      <p class="sub">{html.escape(region_line)}</p>
+      <h1>{html.escape(headline)}</h1>
+      <p class="sub">{html.escape(sub_line)}</p>
       <div class="cta-bar">
         <span>How to foster or pull before deadline</span>
         <span>urgentpaws.org</span>
@@ -753,10 +881,11 @@ def build_dog_slide_html(dog: dict, index: int, total: int) -> str:
 """)
 
 
-def build_cta_slide_html() -> str:
-    return base_vertical_shell("""
+def build_cta_slide_html(shelter_ctx: dict | None = None) -> str:
+    local_label = f"{shelter_ctx['city']} / local" if (shelter_ctx and shelter_ctx.get("city")) else "California"
+    return base_vertical_shell(f"""
   <style>
-    .cta-slide {
+    .cta-slide {{
       width: 1080px;
       height: 1920px;
       padding: 150px 64px 185px;
@@ -764,8 +893,8 @@ def build_cta_slide_html() -> str:
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-    }
-    .badge {
+    }}
+    .badge {{
       align-self: flex-start;
       background: rgba(220, 38, 38, 0.22);
       border: 2px solid #ef4444;
@@ -775,57 +904,57 @@ def build_cta_slide_html() -> str:
       padding: 12px 26px;
       border-radius: 999px;
       text-transform: uppercase;
-    }
-    h2 {
+    }}
+    h2 {{
       font-size: 78px;
       font-weight: 900;
       line-height: 1.06;
       letter-spacing: -0.02em;
       margin-top: 32px;
-    }
-    .steps {
+    }}
+    .steps {{
       margin-top: 48px;
       display: flex;
       flex-direction: column;
       gap: 28px;
-    }
-    .step {
+    }}
+    .step {{
       background: #1e293b;
       border: 1px solid rgba(255,255,255,0.14);
       border-radius: 24px;
       padding: 32px 36px;
-    }
-    .step strong {
+    }}
+    .step strong {{
       display: block;
       font-size: 35px;
       font-weight: 800;
       color: #ffffff;
       margin-bottom: 10px;
-    }
-    .step span {
+    }}
+    .step span {{
       font-size: 29px;
       color: #cbd5e1;
       line-height: 1.38;
-    }
-    .url-box {
+    }}
+    .url-box {{
       background: #dc2626;
       border-radius: 26px;
       padding: 36px 40px;
       text-align: center;
       box-shadow: 0 14px 34px rgba(220, 38, 38, 0.35);
-    }
-    .url-box small {
+    }}
+    .url-box small {{
       display: block;
       font-size: 28px;
       font-weight: 700;
       color: #fee2e2;
       margin-bottom: 10px;
-    }
-    .url-box strong {
+    }}
+    .url-box strong {{
       font-size: 52px;
       font-weight: 900;
       letter-spacing: -0.01em;
-    }
+    }}
   </style>
   <div class="cta-slide">
     <div>
@@ -842,7 +971,7 @@ def build_cta_slide_html() -> str:
         </div>
         <div class="step">
           <strong>3. Share to Your Story or Tag a Rescue</strong>
-          <span>Most dogs get saved because one reshare reached the right California foster before time ran out.</span>
+          <span>Most dogs get saved because one reshare reached the right {html.escape(local_label)} foster before time ran out.</span>
         </div>
       </div>
     </div>
@@ -854,7 +983,7 @@ def build_cta_slide_html() -> str:
 """)
 
 
-def write_caption(dogs: list[dict]) -> None:
+def write_caption(dogs: list[dict], shelter_ctx: dict | None = None) -> None:
     today_short = datetime.now(PT_TZ).strftime("%b %d")
     dog_lines = []
     for i, d in enumerate(dogs, start=1):
@@ -867,8 +996,17 @@ def write_caption(dogs: list[dict]) -> None:
         link = f"https://www.urgentpaws.org/?dog={dog_uid}" if dog_uid else "https://www.urgentpaws.org"
         dog_lines.append(f"{i}. {label} - {shelter} [{badge}]\n   {link}")
 
+    if shelter_ctx:
+        header_line = f"🚨 {shelter_ctx['name'].upper()} URGENT LIST ({today_short}) - Can you offer a 2 to 4 week foster spot?"
+        shelter_tag = "#" + re.sub(r"[^a-zA-Z0-9]", "", shelter_ctx["name"])
+        city_tag = f"#{re.sub(r'[^a-zA-Z0-9]', '', shelter_ctx['city'])}Dogs" if shelter_ctx.get("city") else "#CaliforniaDogs"
+        hashtags = f"{shelter_tag} {city_tag} #FosterSavesLives #CaliforniaShelterDogs #AdoptDontShop"
+    else:
+        header_line = f"🚨 CALIFORNIA URGENT SHELTER LIST ({today_short}) - Can you offer a 2 to 4 week foster spot?"
+        hashtags = "#FosterSavesLives #CaliforniaShelterDogs #UrgentDogs #AdoptDontShop #ShelterDogsOfInstagram"
+
     lines = [
-        f"🚨 CALIFORNIA URGENT SHELTER LIST ({today_short}) - Can you offer a 2 to 4 week foster spot?",
+        header_line,
         "",
         "Even 'Rescue Only' dogs can be pulled when a temporary foster steps up first (partner rescues typically cover vet care and supplies).",
         "",
@@ -876,7 +1014,7 @@ def write_caption(dogs: list[dict]) -> None:
         "",
         "Tap the link in bio (urgentpaws.org) and hit 'Foster / Pull Info' on any dog for exact steps, regional rescue contacts, or direct shelter links - or share this Reel to your Story.",
         "",
-        "#FosterSavesLives #CaliforniaShelterDogs #UrgentDogs #AdoptDontShop #ShelterDogsOfInstagram",
+        hashtags,
     ]
 
     caption_text = "\n".join(lines) + "\n"
@@ -884,13 +1022,17 @@ def write_caption(dogs: list[dict]) -> None:
         f.write(caption_text)
 
 
-def generate_slideshow_video(dogs: list[dict], out_mp4: str = "latest_reel.mp4") -> None:
+def generate_slideshow_video(
+    dogs: list[dict],
+    out_mp4: str = "latest_reel.mp4",
+    shelter_ctx: dict | None = None,
+) -> None:
     slides: list[tuple[str, str, float]] = [
-        ("slide_01_cover.png", build_cover_slide_html(dogs), COVER_SECONDS),
+        ("slide_01_cover.png", build_cover_slide_html(dogs, shelter_ctx), COVER_SECONDS),
     ]
     for idx, dog in enumerate(dogs, start=1):
         slides.append((f"slide_{idx + 1:02d}_dog.png", build_dog_slide_html(dog, idx, len(dogs)), DOG_SECONDS))
-    slides.append((f"slide_{len(dogs) + 2:02d}_cta.png", build_cta_slide_html(), CTA_SECONDS))
+    slides.append((f"slide_{len(dogs) + 2:02d}_cta.png", build_cta_slide_html(shelter_ctx), CTA_SECONDS))
 
     total_seconds = round(sum(dur for _, _, dur in slides), 2)
 
@@ -963,23 +1105,48 @@ def main() -> None:
         default="",
         help="Optional comma-separated dog IDs (e.g. stanislaus-a615933,sj-acs-a1417398)",
     )
+    parser.add_argument(
+        "--shelter",
+        default="",
+        help="Optional shelter name, slug, or city (e.g. 'Oakland Animal Services' or 'oakland')",
+    )
+    parser.add_argument(
+        "--count",
+        type=int,
+        default=5,
+        help="Max number of dogs to feature (default: 5)",
+    )
     args = parser.parse_args()
+
+    shelter_query = args.shelter.strip()
+    target_count = max(1, min(args.count, 8))
 
     if args.ids.strip():
         requested = [x.strip() for x in args.ids.split(",") if x.strip()]
         dogs = load_dogs_by_ids(requested)
-        if len(dogs) < 5:
+        if len(dogs) < target_count:
             existing = {d.get("id") or d.get("animal_id") or "" for d in dogs}
-            dogs.extend(select_reel_dogs(count=5 - len(dogs), exclude_ids=existing))
-        else:
-            save_history_batch(dogs)
+            try:
+                dogs.extend(
+                    select_reel_dogs(
+                        count=target_count - len(dogs),
+                        exclude_ids=existing,
+                        shelter_filter=shelter_query,
+                        save_history=False,
+                    )
+                )
+            except ValueError:
+                pass
+        save_history_batch(dogs, record_shelters=not bool(shelter_query))
     else:
-        dogs = select_reel_dogs(count=5)
+        dogs = select_reel_dogs(count=target_count, shelter_filter=shelter_query)
 
-    generate_slideshow_video(dogs, out_mp4="latest_reel.mp4")
-    write_caption(dogs)
+    shelter_ctx = resolve_shelter_context(dogs, shelter_filter=shelter_query)
+    generate_slideshow_video(dogs, out_mp4="latest_reel.mp4", shelter_ctx=shelter_ctx)
+    write_caption(dogs, shelter_ctx=shelter_ctx)
     names = [extract_display_name(d)[0] for d in dogs]
-    print(f"Generated 15s multi-dog slideshow Reel featuring: {', '.join(names)}")
+    scope_label = shelter_ctx["name"] if shelter_ctx else "Multi-Shelter"
+    print(f"Generated {scope_label} Reel featuring: {', '.join(names)}")
 
 
 if __name__ == "__main__":
