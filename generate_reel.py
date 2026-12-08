@@ -35,6 +35,15 @@ EXPIRED_STATUS_KEYWORDS = (
     "NO LONGER AVAILABLE",
 )
 
+DEADLINE_KEYWORDS = (
+    "DEADLINE",
+    "FINAL CALL",
+    "EUTHANASIA",
+    "OUT OF TIME",
+    "RED LIST",
+    "LAST CALL",
+)
+
 PLACEHOLDER_URL_KEYWORDS = (
     "no_image",
     "no-image",
@@ -170,6 +179,12 @@ def parse_deadline_days_away(dog: dict) -> int | None:
         return None
 
     today_pt = datetime.now(PT_TZ).date()
+    upper = text.upper()
+
+    if re.search(r"\b(?:DEADLINE|DUE|EXIT|EUTHANASIA)\b.*\bTODAY\b", upper):
+        return 0
+    if re.search(r"\b(?:DEADLINE|DUE|EXIT|EUTHANASIA)\b.*\bTOMORROW\b", upper):
+        return 1
 
     m = re.search(r"\b(\d{1,2})/(\d{1,2})/(\d{2,4})\b", text)
     if m:
@@ -189,7 +204,10 @@ def parse_deadline_days_away(dog: dict) -> int | None:
         except ValueError:
             pass
 
-    m_short = re.search(r"\b(?:DEADLINE|DUE|EXIT|BY|BEFORE)\s+(\d{1,2})/(\d{1,2})\b", text, re.IGNORECASE)
+    m_short = re.search(
+        r"\b(?:DEADLINE|DUE|EXIT|BY|BEFORE)(?:\s+[A-Z]{3,9})?\s+(\d{1,2})/(\d{1,2})\b",
+        upper,
+    )
     if m_short:
         month, day = int(m_short.group(1)), int(m_short.group(2))
         try:
@@ -214,6 +232,16 @@ def is_deadline_expired(dog: dict, days_away: int | None) -> bool:
     ).upper()
 
     return any(kw in combined for kw in EXPIRED_STATUS_KEYWORDS)
+
+
+def has_active_deadline(dog: dict, days_away: int | None) -> bool:
+    """Returns True if the dog has a parsed deadline date or explicit deadline/red-list urgency text."""
+    if days_away is not None:
+        return True
+    urgency_text = " ".join(
+        str(dog.get(k) or "") for k in ("deadline_or_urgency", "deadline", "exit_date", "euthanasia_date")
+    ).upper()
+    return any(k in urgency_text for k in DEADLINE_KEYWORDS)
 
 
 def load_history() -> dict:
@@ -288,6 +316,7 @@ def select_reel_dogs(
     count: int = 5,
     exclude_ids: set[str] | None = None,
     shelter_filter: str = "",
+    deadlines_only: bool = False,
     save_history: bool = True,
 ) -> list[dict]:
     if not os.path.exists("dogs.json"):
@@ -317,11 +346,14 @@ def select_reel_dogs(
         days_away = parse_deadline_days_away(d)
         if is_deadline_expired(d, days_away):
             continue
+        if deadlines_only and not has_active_deadline(d, days_away):
+            continue
         pool.append((d, days_away))
 
     if not pool:
         scope = f" for shelter '{shelter_filter}'" if shelter_filter else ""
-        raise ValueError(f"No active non-expired dogs found in dogs.json{scope}.")
+        mode = " with deadlines" if deadlines_only else ""
+        raise ValueError(f"No active non-expired dogs{mode} found in dogs.json{scope}.")
 
     def rank_key(item: tuple[dict, int | None]) -> tuple:
         d, days_away = item
@@ -333,29 +365,27 @@ def select_reel_dogs(
         _, is_fallback_name = extract_display_name(d)
         has_real_name = 1 if is_fallback_name else 0
 
-        if days_away in (0, 1, 2):
-            urgency_bucket = 0
+        urgency_text = " ".join(
+            str(d.get(k) or "") for k in ("deadline_or_urgency", "deadline", "exit_date", "euthanasia_date")
+        ).upper()
+
+        if days_away is not None:
+            deadline_tier = 0
             day_tiebreak = days_away
-        elif days_away in (3, 4):
-            urgency_bucket = 1
-            day_tiebreak = days_away
-        elif any(
-            k in (d.get("deadline_or_urgency") or "").upper()
-            for k in ("FINAL CALL", "EUTHANASIA", "OUT OF TIME", "RED LIST")
-        ):
-            urgency_bucket = 2
-            day_tiebreak = 0
+        elif any(k in urgency_text for k in DEADLINE_KEYWORDS):
+            deadline_tier = 1
+            day_tiebreak = 999
         else:
-            urgency_bucket = 3
-            day_tiebreak = days_away if days_away is not None else 999
+            deadline_tier = 2
+            day_tiebreak = 999
 
         return (
-            already_used,
             has_url,
-            urgency_bucket,
+            deadline_tier,
+            day_tiebreak,
+            already_used,
             recent_shelter_penalty,
             has_real_name,
-            day_tiebreak,
         )
 
     pool.sort(key=rank_key)
@@ -1114,7 +1144,12 @@ def main() -> None:
         "--count",
         type=int,
         default=5,
-        help="Max number of dogs to feature (default: 5)",
+        help="Max number of dogs to feature (1-8, default: 5)",
+    )
+    parser.add_argument(
+        "--deadlines-only",
+        action="store_true",
+        help="Only include dogs that have an active deadline or explicit final-call urgency",
     )
     args = parser.parse_args()
 
@@ -1132,6 +1167,7 @@ def main() -> None:
                         count=target_count - len(dogs),
                         exclude_ids=existing,
                         shelter_filter=shelter_query,
+                        deadlines_only=args.deadlines_only,
                         save_history=False,
                     )
                 )
@@ -1139,7 +1175,11 @@ def main() -> None:
                 pass
         save_history_batch(dogs, record_shelters=not bool(shelter_query))
     else:
-        dogs = select_reel_dogs(count=target_count, shelter_filter=shelter_query)
+        dogs = select_reel_dogs(
+            count=target_count,
+            shelter_filter=shelter_query,
+            deadlines_only=args.deadlines_only,
+        )
 
     shelter_ctx = resolve_shelter_context(dogs, shelter_filter=shelter_query)
     generate_slideshow_video(dogs, out_mp4="latest_reel.mp4", shelter_ctx=shelter_ctx)
