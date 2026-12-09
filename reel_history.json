@@ -1,10 +1,5 @@
 {
   "dog_ids": [
-    "24pc-ccst-a1053883",
-    "laas-a2307929",
-    "laas-a2306589",
-    "laas-a2278952",
-    "stanislaus-a615833",
     "24pc-rvsdpublic-a1943034",
     "24pc-kerncountyrescue-a1261853",
     "sj-acs-a1413343",
@@ -40,10 +35,8 @@
     "laas-a2296865",
     "laas-a2291134",
     "laas-a2298724",
-    "24pc-rvsdpublic-a1828310",
     "laas-a2304972",
     "laas-a2290034",
-    "24pc-rvsdpublic-a1946189",
     "laas-a2295408",
     "laas-a2296694",
     "laas-a2295806",
@@ -56,10 +49,17 @@
     "oas-22891333",
     "oas-22655119",
     "laas-a2299959",
-    "24pc-rvsdpublic-a1943729",
     "laas-a2288930",
     "laas-a2304884",
-    "laas-a2302912"
+    "laas-a2302912",
+    "24pc-rvsdpublic-a1945887",
+    "24pc-rvsdpublic-a1828310",
+    "24pc-rvsdpublic-a1946189",
+    "24pc-rvsdpublic-a1943729",
+    "24pc-rvsdpublic-a1710169",
+    "24pc-rvsdpublic-a1941665",
+    "24pc-rvsdpublic-a1936923",
+    "24pc-rvsdpublic-a1945869"
   ],
   "shelters": [
     "la animal services (north central)",
