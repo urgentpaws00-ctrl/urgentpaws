@@ -1,13 +1,5 @@
 {
   "dog_ids": [
-    "24pc-kerncountyrescue-a1261853",
-    "sj-acs-a1413343",
-    "24pc-ccst-a0675979",
-    "laas-a2305236",
-    "stanislaus-a616025",
-    "24pc-rvsdpublic-a1925739",
-    "24pc-kerncountyrescue-a1216383",
-    "stanislaus-a510476",
     "laas-a2299290",
     "laas-a2257401",
     "stanislaus-a616033",
@@ -59,7 +51,15 @@
     "laas-a2288930",
     "laas-a2304884",
     "24pc-rvsdpublic-a1828310",
-    "laas-a2251893"
+    "laas-a2251893",
+    "sj-acs-a1417073",
+    "sj-acs-a1417955",
+    "sj-acs-a1402390",
+    "sj-acs-a1404638",
+    "sj-acs-a1293838",
+    "sj-acs-a1414788",
+    "sj-acs-a1413905",
+    "sj-acs-a1416365"
   ],
   "shelters": [
     "la animal services (south la)",
