@@ -69,7 +69,6 @@ jobs:
 
       - name: Install Playwright Chromium
         run: playwright install --with-deps chromium
-          fi
 
       - name: Generate 4:5 Carousel slides & caption
         env:
