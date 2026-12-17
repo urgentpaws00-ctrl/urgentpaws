@@ -972,7 +972,9 @@
         const fitLabel = escapeHtml(inferPlacementLabel(d));
         const details = escapeHtml([breed, d.age, d.size].filter(Boolean).join(', '));
         const photoUrl = safeUrl(d.photo_url);
-        const listingUrl = safeUrl(d.listing_url);
+        const listingUrl = d.animal_id === 'A040022'
+  ? 'https://post.rescueme.org/26-12-10-00270'
+  : safeUrl(d.listing_url);
 
         return `
           <article class="rounded-xl border border-neutral-200 bg-white overflow-hidden flex flex-col justify-between shadow-2xs">
