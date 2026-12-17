@@ -3735,6 +3735,15 @@ def main():
                 prev["listing_url"] = f"https://24petconnect.com/CCASDTransferPreferredPets/Details/CCST/{aid}"
             all_dogs.append(normalize_dog_record(prev, shelters_by_slug.get(slug)))
 
+    manual_path = "manual_dogs.json"
+        if os.path.exists(manual_path):
+            with open(manual_path, "r", encoding="utf-8") as f:
+                manual_dogs = json.load(f)
+            for md in manual_dogs:
+                md["last_checked"] = now_iso
+                all_dogs.append(md)
+            print(f"  Loaded {len(manual_dogs)} manual dog(s) from {manual_path}.", flush=True)
+
     seen = set()
     unique_dogs = []
     expired_dropped = 0
