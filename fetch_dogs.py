@@ -151,6 +151,7 @@ SHELTER_TRANSFER_INFO = {
     "stanislaus": {"region": "Central Valley & NorCal", "rescue_email": "rescue@stancounty.com"},
     "fresno": {"region": "Central Valley & NorCal", "rescue_email": "rescue@fresnohumane.org"},
     "kern": {"region": "Central Valley & NorCal", "rescue_email": "animalservices@kerncounty.com"},
+    "manteca": {"region": "Central Valley & NorCal", "rescue_email": "animalservices@ci.manteca.ca.us"}
 }
 
 PETCONNECT_CARD_SELECTOR = (
@@ -302,6 +303,33 @@ CITY_FOSTER_LANDERS = [
         ),
         "filter_fn": lambda d: "stanislaus" in (d.get("shelter_slug") or "") or (d.get("city") or "").lower() == "modesto",
     },
+    {
+        "slug": "foster-dogs-in-stockton",
+        "city_name": "Stockton",
+        "region": "Central Valley & NorCal",
+        "address": "Serving San Joaquin County (including Manteca Animal Services, 115 E Wetmore St, Manteca, CA 95337)",
+        "contact": "animalservices@ci.manteca.ca.us",
+        "foster_capable": False,
+        "intro": (
+            "Browse urgent shelter dogs near Stockton, CA and San Joaquin County right now, including Manteca Animal Services "
+            "(~20 minutes south on Hwy 99 / I-5). Many dogs are Rescue Pull Only and need a 2 to 4 week temporary foster home "
+            "through an approved 501(c)(3) rescue."
+        ),
+        "filter_fn": lambda d: (d.get("county") or "").lower() == "san joaquin" or "manteca" in (d.get("shelter_slug") or ""),
+    },
+    {
+        "slug": "foster-dogs-in-sacramento",
+        "city_name": "Sacramento",
+        "region": "Central Valley & NorCal",
+        "address": "Serving Greater Sacramento & Northern San Joaquin Valley Shelters (including Manteca & Stanislaus)",
+        "contact": "See individual shelter rescue desks on each dog card",
+        "foster_capable": True,
+        "intro": (
+            "Browse urgent shelter dogs available for foster or rescue transfer near Sacramento, CA. Includes dogs from "
+            "Manteca Animal Services (~60 minutes south via I-5 or Hwy 99) and Stanislaus Animal Services in Modesto."
+        ),
+        "filter_fn": lambda d: (d.get("region") or "") == "Central Valley & NorCal",
+    }
 ]
 
 
@@ -3624,6 +3652,8 @@ def generate_static_seo_pages(unique_dogs: list[dict], shelters: list[dict], now
 
 def run_shelter_scraper(page, cfg: dict, now_iso: str) -> list[dict]:
     ptype = cfg.get("portal_type")
+    if ptype == "manual":
+        return []
     if ptype == "oakland_oas":
         return scrape_oakland_oas(page, cfg, now_iso)
     if ptype == "stanislaus":
