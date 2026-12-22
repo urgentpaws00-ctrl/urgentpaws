@@ -151,7 +151,7 @@ SHELTER_TRANSFER_INFO = {
     "stanislaus": {"region": "Central Valley & NorCal", "rescue_email": "rescue@stancounty.com"},
     "fresno": {"region": "Central Valley & NorCal", "rescue_email": "rescue@fresnohumane.org"},
     "kern": {"region": "Central Valley & NorCal", "rescue_email": "animalservices@kerncounty.com"},
-    "manteca": {"region": "Central Valley & NorCal", "rescue_email": "animalservices@ci.manteca.ca.us"}
+    "manteca": {"region": "Central Valley & NorCal", "rescue_email": "Lesquivel@manteca.gov"}
 }
 
 PETCONNECT_CARD_SELECTOR = (
@@ -308,7 +308,7 @@ CITY_FOSTER_LANDERS = [
         "city_name": "Stockton",
         "region": "Central Valley & NorCal",
         "address": "Serving San Joaquin County (including Manteca Animal Services, 115 E Wetmore St, Manteca, CA 95337)",
-        "contact": "animalservices@ci.manteca.ca.us",
+        "contact": "Lesquivel@manteca.gov",
         "foster_capable": False,
         "intro": (
             "Browse urgent shelter dogs near Stockton, CA and San Joaquin County right now, including Manteca Animal Services "
