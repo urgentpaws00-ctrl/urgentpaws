@@ -3750,11 +3750,23 @@ def main():
                     print(f"  API scraper error: {exc}", flush=True)
             api_pool.shutdown(wait=True)
 
+    manual_path = "manual_dogs.json"
+    if os.path.exists(manual_path):
+        with open(manual_path, "r", encoding="utf-8") as f:
+            manual_dogs = json.load(f)
+        for md in manual_dogs:
+            md["last_checked"] = now_iso
+            all_dogs.append(md)
+        print(f"  Loaded {len(manual_dogs)} manual dog(s) from {manual_path}.", flush=True)
+
     active_slugs = {d.get("shelter_slug") for d in all_dogs if d.get("shelter_slug")}
     stale_dropped = 0
     for prev in previous_dogs:
         slug = infer_shelter_slug(prev, shelters_by_county)
         prev["shelter_slug"] = slug
+        # Never carry over stale records for manual shelters
+        if (shelters_by_slug.get(slug) or {}).get("portal_type") == "manual":
+            continue
         if slug and slug not in active_slugs:
             if not target_slugs and is_preserved_record_stale(prev, now_utc):
                 stale_dropped += 1
@@ -3764,15 +3776,6 @@ def main():
                 prev["id"] = f"24pc-ccst-{aid.lower()}"
                 prev["listing_url"] = f"https://24petconnect.com/CCASDTransferPreferredPets/Details/CCST/{aid}"
             all_dogs.append(normalize_dog_record(prev, shelters_by_slug.get(slug)))
-
-    manual_path = "manual_dogs.json"
-    if os.path.exists(manual_path):
-        with open(manual_path, "r", encoding="utf-8") as f:
-            manual_dogs = json.load(f)
-        for md in manual_dogs:
-            md["last_checked"] = now_iso
-            all_dogs.append(md)
-        print(f"  Loaded {len(manual_dogs)} manual dog(s) from {manual_path}.", flush=True)
         
     seen = set()
     unique_dogs = []
