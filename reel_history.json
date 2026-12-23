@@ -1,9 +1,5 @@
 {
   "dog_ids": [
-    "oas-22694527",
-    "oas-22908611",
-    "oas-22721890",
-    "oas-20580649",
     "oas-22891333",
     "oas-22655119",
     "laas-a2299959",
@@ -58,15 +54,14 @@
     "laas-a2290862",
     "laas-a2302343",
     "laas-a2309365",
+    "laas-a2310268",
     "24pc-rvsdpublic-a1951780",
-    "laas-a2310268"
+    "laas-a2308175",
+    "laas-a2300099",
+    "stanislaus-a578131",
+    "sj-acs-a1417398"
   ],
   "shelters": [
-    "la animal services (harbor)",
-    "la animal services (south la)",
-    "la animal services (north central)",
-    "la animal services (west valley)",
-    "oakland animal services",
     "la animal services (harbor)",
     "la animal services (north central)",
     "la animal services (west valley)",
@@ -81,6 +76,11 @@
     "la animal services (north central)",
     "la animal services (east valley)",
     "riverside shelter",
-    "la animal services (west valley)"
+    "la animal services (west valley)",
+    "riverside shelter",
+    "la animal services (south la)",
+    "la animal services (north central)",
+    "stanislaus animal services (modesto)",
+    "san jose animal care center"
   ]
 }
