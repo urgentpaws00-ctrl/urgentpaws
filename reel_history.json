@@ -1,8 +1,5 @@
 {
   "dog_ids": [
-    "24pc-rvsdpublic-a1936923",
-    "24pc-rvsdpublic-a1945869",
-    "laas-a2302912",
     "laas-a2304884",
     "24pc-rvsdpublic-a1828310",
     "sj-acs-a1417073",
@@ -57,16 +54,14 @@
     "sj-acs-a1418150",
     "laas-a2308175",
     "24pc-rvsdpublic-a1944478",
+    "oas-22733269",
+    "24pc-rvsdpublic-a1939549",
     "laas-a2300099",
     "stanislaus-a578131",
-    "oas-22733269"
+    "sj-acs-a1414539",
+    "24pc-rvsdpublic-a1949592"
   ],
   "shelters": [
-    "riverside shelter",
-    "la animal services (south la)",
-    "la animal services (north central)",
-    "stanislaus animal services (modesto)",
-    "san jose animal care center",
     "riverside shelter",
     "la animal services (south la)",
     "la animal services (north central)",
@@ -81,6 +76,11 @@
     "riverside shelter",
     "la animal services (north central)",
     "stanislaus animal services (modesto)",
-    "oakland animal services"
+    "oakland animal services",
+    "riverside shelter",
+    "la animal services (north central)",
+    "stanislaus animal services (modesto)",
+    "san jose animal care center",
+    "riverside shelter"
   ]
 }
