@@ -1,6 +1,5 @@
 {
   "dog_ids": [
-    "sj-acs-a1402390",
     "sj-acs-a1404638",
     "sj-acs-a1293838",
     "sj-acs-a1414788",
@@ -48,25 +47,21 @@
     "stanislaus-a616596",
     "sj-acs-a1418150",
     "laas-a2308175",
-    "24pc-rvsdpublic-a1944478",
     "oas-22733269",
     "24pc-rvsdpublic-a1939549",
     "laas-a2300099",
-    "stanislaus-a578131",
     "sj-acs-a1414539",
     "24pc-rvsdpublic-a1949592",
-    "24pc-rvsdpublic-a1944777",
-    "laas-a2247928",
     "stanislaus-a607376",
     "oas-21936219",
-    "24pc-ccst-a1057108"
+    "24pc-ccst-a1057108",
+    "24pc-rvsdpublic-a1944777",
+    "laas-a2247928",
+    "stanislaus-a578131",
+    "sj-acs-a1407951",
+    "24pc-rvsdpublic-a1944478"
   ],
   "shelters": [
-    "la animal services (south la)",
-    "riverside shelter",
-    "la animal services (north central)",
-    "stanislaus animal services (modesto)",
-    "san jose animal care center",
     "la animal services (south la)",
     "riverside shelter",
     "la animal services (north central)",
@@ -81,6 +76,11 @@
     "la animal services (harbor)",
     "stanislaus animal services (modesto)",
     "oakland animal services",
-    "contra costa county animal services - martinez"
+    "contra costa county animal services - martinez",
+    "riverside shelter",
+    "la animal services (harbor)",
+    "stanislaus animal services (modesto)",
+    "san jose animal care center",
+    "riverside shelter"
   ]
 }
